@@ -20,7 +20,7 @@ DIMS = {
 KEYS = list(DIMS)
 RECENT = 6
 MIN_DIFF_LAST = 4      # يختلف عن الفيديو الذي قبله في 4 أشياء على الأقل
-MUST_CHANGE = ("hook", "caption")
+MUST_CHANGE = ("hook", "caption", "backdrop")   # الخلفية تتبدل كل فيديو حتى يبان الفرق من أول نظرة
 
 
 def dist(a, b): return sum(a.get(k) != b.get(k) for k in KEYS)

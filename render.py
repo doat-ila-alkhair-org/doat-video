@@ -513,13 +513,15 @@ def arch_path(x0, y0, x1, y1):
     p.moveTo(x0, y1); p.lineTo(x0, top); p.cubicTo(x0, y0 + (x1 - x0) * .15, mx - (x1 - x0) * .12, y0 + 30, mx, y0)
     p.cubicTo(mx + (x1 - x0) * .12, y0 + 30, x1, y0 + (x1 - x0) * .15, x1, top); p.lineTo(x1, y1); p.close(); return p
 def pattern_scene(c, name, t, k, e, cam):
-    c.drawPaint(skia.Paint(Shader=skia.GradientShader.MakeLinear([(0, 0), (0, H)], [0xFF0D5944, 0xFF073E2E, 0xFF032119], [0, .55, 1])))
+    light = STYLE["palette"] == "dawn"                  # «الفجر» على الزخرفة: ورق فاتح بخطوط خضراء
+    c.drawPaint(skia.Paint(Shader=skia.GradientShader.MakeLinear([(0, 0), (0, H)], [0xFFF7EEDA, 0xFFEFE2C4, 0xFFD9C9A3] if light else [0xFF0D5944, 0xFF073E2E, 0xFF032119], [0, .55, 1])))
+    LINE = EMER if light else GOLD_L
     step = 168 + (sum(map(ord, name)) % 3) * 26
     c.save(); c.translate(W / 2 + cam * .3, H * .45); c.rotate(t * 1.6 + (sum(map(ord, name)) % 7) * 6)
     for gx in range(-6, 7):
         for gy in range(-9, 10):
             x, y = gx * step, gy * step
-            c.drawPath(star8(x, y, step * .46), stroke(GOLD_L, 2.2, .14))
+            c.drawPath(star8(x, y, step * .46), stroke(LINE, 2.2, .16 if light else .14))
             c.drawPath(star8(x + step / 2, y + step / 2, step * .2, .5), stroke(GOLD, 1.6, .1))
     c.restore()
     for i in range(5):                                 # أشعة من فوق
@@ -528,7 +530,7 @@ def pattern_scene(c, name, t, k, e, cam):
         ray.lineTo(W / 2 + math.tan(math.radians(a0 - 2.5)) * 1600, 1500); ray.lineTo(W / 2 + math.tan(math.radians(a0 + 2.5)) * 1600, 1500); ray.close()
         c.drawPath(ray, blurp(GOLD_L, 30, .05 + .03 * math.sin(t + i)))
     ar = arch_path(190, 470, 890, 1420)
-    c.drawPath(ar, paint(0xFF021912, .42)); c.drawPath(ar, blurp(GOLD_L, 18, .35)); c.drawPath(ar, stroke(GOLD_L, 5, .75))
+    c.drawPath(ar, paint(0xFFFFF8EA if light else 0xFF021912, .55 if light else .42)); c.drawPath(ar, blurp(GOLD_L, 18, .35)); c.drawPath(ar, stroke(GOLD if light else GOLD_L, 5, .85 if light else .75))
     c.drawPath(arch_path(222, 512, 858, 1420), stroke(GOLD, 2, .45))
     c.save(); c.clipPath(ar, skia.ClipOp.kIntersect, True)
     focus = (W / 2, 980)
@@ -540,11 +542,12 @@ def pattern_scene(c, name, t, k, e, cam):
     else:                                              # هلال ونجوم
         c.drawCircle(W / 2, 960, 190, blurp(GOLD_L, 60, .35))
         moon = skia.Path(); moon.addCircle(W / 2, 960, 170); cut = skia.Path(); cut.addCircle(W / 2 + 70, 930, 150)
-        moon = skia.Op(moon, cut, skia.PathOp.kDifference_PathOp); c.drawPath(moon, paint(0xFFF6DE97))
+        moon = skia.Op(moon, cut, skia.PathOp.kDifference_PathOp); c.drawPath(moon, paint(GOLD if light else 0xFFF6DE97))
+        if light: c.drawPath(moon, stroke(GOLD_D, 4, .8))
         random.seed(5)
         for _ in range(26):
             x, y = 230 + random.random() * 620, 560 + random.random() * 760
-            c.drawPath(star8(x, y, 6 + random.random() * 8, .4), paint(GOLD_L, .5 + .5 * math.sin(t * 2 + x)))
+            c.drawPath(star8(x, y, 6 + random.random() * 8, .4), paint(GOLD if light else GOLD_L, .5 + .5 * math.sin(t * 2 + x)))
     c.restore()
     return focus
 
@@ -612,7 +615,7 @@ def grade(c):
     if pal == "night":
         c.drawPaint(skia.Paint(Color4f=skia.Color4f.FromColor(0xFF0B1B3C), Alphaf=.38, BlendMode=skia.BlendMode.kMultiply))
         c.drawPaint(skia.Paint(Color4f=skia.Color4f.FromColor(0xFF1E3A6A), Alphaf=.12, BlendMode=skia.BlendMode.kScreen))
-    elif pal == "dawn":
+    elif pal == "dawn" and STYLE["backdrop"] != "pattern":
         c.drawPaint(skia.Paint(Color4f=skia.Color4f.FromColor(0xFFF3C77A), Alphaf=.32, BlendMode=skia.BlendMode.kSoftLight))
         c.drawPaint(skia.Paint(Shader=skia.GradientShader.MakeLinear([(0, 0), (0, H * .5)], [0x40F6D28C, 0x00F6D28C])))
 PILL = {"emerald": 0xFF031A13, "night": 0xFF071226, "dawn": 0xFF2A1A08}
@@ -649,16 +652,17 @@ def hook(c, ms):
     elif hk == "typewriter" and TYPED and ms < 2300:   # فكرة «ابدأ بالفكرة»: سطر الفائدة يُكتب حرفًا حرفًا
         d = ms / 1000; out = 1 - ease((d - 1.9) / .4)
         size = int(78 * FIX.get("textScale", 1)); lines = wrap(AMIRI, TYPED, size, W - 220)
-        total = len(TYPED); shown = int(total * cl(d / 1.3))
+        allw = TYPED.split(); shown = int(len(allw) * cl(d / 1.3) + .999)   # كلمة كلمة (الحرف وحده يكسر الوصل العربي)
         c.drawPaint(paint(0xFF000000, .45 * out))
         y = 760 - (len(lines) - 1) * size * .65; done = 0
         for ln in lines:
-            part = ln[: max(0, shown - done)]; done += len(ln) + 1
-            if not part: break
-            b, w = AMIRI.blob(part, size); fw = AMIRI.blob(ln, size)[1]
-            c.drawTextBlob(b, W / 2 + fw / 2 - w, y, paint(0xFFFFF6E0, out))
+            lw = ln.split(); k_ = max(0, min(len(lw), shown - done)); done += len(lw)
+            fw = AMIRI.blob(ln, size)[1]; x = W / 2 + fw / 2
+            for j, wd in enumerate(lw[:k_]):
+                b, w = AMIRI.blob(wd, size); age = d - (done - len(lw) + j) * 1.3 / max(1, len(allw))
+                a2 = ease(age / .18) * out; x -= w
+                c.drawTextBlob(b, x, y + 14 * (1 - ease(age / .18)), paint(0xFFFFF6E0, a2)); x -= AMIRI.blob(" ", size)[1] or size * .25
             box("hook", W / 2 - fw / 2, y - size * .8, W / 2 + fw / 2, y + size * .3); y += size * 1.3
-        if shown < total and int(d * 4) % 2 == 0: c.drawRect(skia.Rect.MakeXYWH(W / 2 - 4, y - size * 1.25, 6, size * .9), paint(GOLD_L, out))
     elif hk == "reveal" and ms < 1000:               # فكرة «الكشف المفاجئ»: يفتح المحراب على المشهد
         p = inout(ms / 1000); x0 = W / 2 - 60 - 900 * p; x1 = W / 2 + 60 + 900 * p
         ar = arch_path(x0, 900 - 300 - 1100 * p, x1, 1100 + 1200 * p)
