@@ -509,9 +509,13 @@ def frame(c, ms):
     for n_, ch in enumerate(chunks):
         if words[ch[0]]["t"] - 120 <= tw: cj = n_
     if cj >= 0 and tw <= words[chunks[cj][-1]]["t"] + 1500 and ms <= LEAD + MAIN_LEN + 200:
-        ch = chunks[cj]; size = 76; gap = 22
+        ch = chunks[cj]; size = 76; gap = 36   # مسافة واضحة بين الكلمات حتى وهي تقفز (سامي 21 ديسمبر)
         blobs = [PLEX.blob(words[i]["w"], size) for i in ch]
         total = sum(bw for _, bw in blobs) + gap * (len(ch) - 1)
+        if total > W - 140:                     # سطر طويل: الخط يصغر قليلًا بدل أن تتلاصق الكلمات
+            size = int(size * (W - 140) / total); gap = int(gap * (W - 140) / total)
+            blobs = [PLEX.blob(words[i]["w"], size) for i in ch]
+            total = sum(bw for _, bw in blobs) + gap * (len(ch) - 1)
         x = W / 2 + total / 2; y = 1640
         ca = ease((tw - words[ch[0]]["t"] + 120) / 160)
         pad = skia.RRect.MakeRectXY(skia.Rect.MakeLTRB(W / 2 - total / 2 - 36, y - 82, W / 2 + total / 2 + 36, y + 32), 28, 28)
@@ -523,7 +527,7 @@ def frame(c, ms):
             col = GOLD_L if cur_ else WHITE
             al = (1 if said else .38) * ca
             rise = 18 * (1 - ease5((tw - wt) / 200)) if said else 0
-            pop = 1 + .16 * (1 - ease5((tw - wt) / 200)) if said else 1
+            pop = 1 + .07 * (1 - ease5((tw - wt) / 200)) if said else 1
             c.save(); c.translate(x + bw / 2, y - rise); c.scale(pop, pop)
             if cur_: c.drawTextBlob(bb, -bw / 2, 0, blurp(GOLD_L, 12, .55 * al))
             c.drawTextBlob(bb, -bw / 2, 0, paint(col, al))
@@ -572,7 +576,7 @@ if os.environ.get("STILLS"):          # صور ثابتة للفحص فقط
     sys.exit(0)
 N = int(END / 1000 * FPS); t0 = time.time()
 enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-                        "-c:v", "libx264", "-preset", os.environ.get("X264_PRESET", "medium"), "-crf", "17", "-pix_fmt", "yuv420p",
+                        "-c:v", "libx264", "-preset", os.environ.get("X264_PRESET", "medium"), "-crf", "18", "-maxrate", "4800k", "-bufsize", "9600k", "-pix_fmt", "yuv420p",
                         "-profile:v", "high", "-movflags", "+faststart", f"{OUT}/video_only.mp4"], stdin=subprocess.PIPE)
 surf = skia.Surface(W, H); cv = surf.getCanvas()
 cover_at = int(story.get("coverMs", 1500) / 1000 * FPS)
