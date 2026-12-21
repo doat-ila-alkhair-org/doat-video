@@ -64,7 +64,7 @@ from faster_whisper import WhisperModel
 pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", voice, "-ac", "1", "-ar", "16000", "-f", "f32le", "-"], capture_output=True, check=True).stdout
 model = WhisperModel(os.environ.get("ASR_MODEL", "medium"), device="cpu", compute_type="int8")
 segs, _ = model.transcribe(np.frombuffer(pcm, np.float32), language="ar", vad_filter=True, beam_size=1, condition_on_previous_text=False, word_timestamps=True)
-asr = [{"t": int(w.start * 1000), "w": w.word.strip()} for s in segs for w in (s.words or []) if w.word.strip()]
+asr = [{"t": int(w.start * 1000), "e": int(w.end * 1000), "w": w.word.strip()} for s in segs for w in (s.words or []) if w.word.strip()]
 
 def norm(w):
     w = re.sub(r"[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]", "", w)
@@ -110,7 +110,7 @@ def align(text, asr):
         elif p == 1: i -= 1
         else: j -= 1
     if last < 0: return asr
-    out = [{"w": text[k], "t": asr[match[k]]["t"] if match[k] is not None else None} for k in range(first, last + 1)]
+    out = [{"w": text[k], "t": asr[match[k]]["t"] if match[k] is not None else None, "m": match[k] is not None} for k in range(first, last + 1)]
     for k in range(len(out)):      # كلمات بلا توقيت: بين جارتيها
         if out[k]["t"] is not None: continue
         a = k - 1
@@ -141,6 +141,11 @@ if b < 0:
 nxt = words[b + 1]["t"] if b + 1 < len(words) else words[b]["t"] + 2000
 main = {"fromMs": max(0, words[a]["t"] - 250), "toMs": min(words[b]["t"] + 1300, nxt - 90)}
 seq = words[a:b + 1]
+# لمكتب المراجعة: نهاية آخر كلمة نطقها الشيخ، وبداية ما بعدها، ونسبة الكلمات المطابقة بين التفريغ وWhisper
+spoken = [x for x in asr if main["fromMs"] <= x["t"] < main["toMs"]]
+after = [x["t"] for x in asr if x["t"] >= main["toMs"]]
+check = {"asrEnd": max((x["e"] for x in spoken), default=main["toMs"]), "nextStart": min(after, default=main["toMs"] + 3000),
+         "matched": sum(1 for x in seq if x.get("m", True)), "total": len(seq), "asrWords": len(spoken)}
 
 # ── المشاهد من الكلمات ──
 PROPHET = re.compile(r"النبي|الرسول|رسول الله|صلى الله عليه|الصحابه|الصحابي|رضي الله")
@@ -190,7 +195,7 @@ story = {
     "scenes": scenes, "keywords": keys, "noPeople": no_people,
     "strip1": title[:46], "strip2": c.get("sheikhName") or "الشيخ الدكتور توفيق زكري", "qr": SITE,
     "coverMs": (keys[0]["fromMs"] - main["fromMs"] + 450) if keys else 1500,
-    "benefit": ben.get("text", ""), "contentId": cid, "itemId": item, "lesson": c.get("title", ""),
+    "benefit": ben.get("text", ""), "contentId": cid, "itemId": item, "lesson": c.get("title", ""), "check": check,
 }
 json.dump(story, open(os.path.join(work, "story.json"), "w"), ensure_ascii=False, indent=1)
 print("القصة:", round((main["toMs"] - main["fromMs"]) / 1000, 1), "ث،", len(seq), "كلمة،", len(scenes), "مشهد،", len(keys), "كلمة كبيرة", "(بلا شخصيات)" if no_people else "")

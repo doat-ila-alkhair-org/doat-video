@@ -80,11 +80,11 @@ jobs:
           echo "70775e251eee44c0f2451a1e833326cf8bcbbe304d3e7cd12851e6fce72ef7da  $f" | sha256sum -c -
           chmod +x "$f"
           echo "DOAT_DEEP_FILTER=$f" >> "$GITHUB_ENV"
-      - name: القصة والرسم
+      - name: القصة، الرسم، والمراجعة الآلية (مكتب الصنع ومكتب المراجعة)
         if: steps.have.outputs.yes != '1'
         run: |
           python3 build_story.py "$CID" "$IID" work
-          python3 render.py work/story.json work/out
+          python3 make.py work/story.json work/out state/styles.json "$RID"
           python3 deliver.py "$RID" work/out work/story.json
       - name: إصدار مؤقت
         if: steps.have.outputs.yes != '1'
@@ -95,9 +95,17 @@ jobs:
           code=$(curl -s -o /tmp/r.json -w '%{http_code}' -X POST "$SITE/api/videos/ingest" -H 'content-type: application/json' -H 'x-doat: 1' -d "{\"requestId\":\"$RID\"}")
           echo "الموقع: $code $(head -c 300 /tmp/r.json)"
           [ "$code" = 200 ]
-      - name: حذف الإصدار المؤقت
+      - name: حذف الإصدار المؤقت، وحفظ التركيبة حتى لا تتكرر
         if: steps.ingest.outcome == 'success'
-        run: gh release delete "req-$RID" --yes --cleanup-tag
+        run: |
+          gh release delete "req-$RID" --yes --cleanup-tag
+          if [ -f work/story.json ]; then
+            git pull -q --rebase || true
+            python3 -c "import json;h=json.load(open('state/styles.json'));s=json.load(open('work/story.json'))['style'];h=(h+[s])[-40:];json.dump(h,open('state/styles.json','w'),indent=1)"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add state/styles.json && git commit -q -m "تركيبة req-$RID [skip ci]" && git push -q || true
+          fi
       - name: محاولة فاشلة تُحسب
         if: failure()
         run: |

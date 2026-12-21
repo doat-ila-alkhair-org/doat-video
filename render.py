@@ -13,6 +13,10 @@ import json, math, os, random, subprocess, sys, time, wave
 import numpy as np, skia, uharfbuzz as hb, qrcode
 
 story = json.load(open(sys.argv[1])); OUT = sys.argv[2]; os.makedirs(OUT, exist_ok=True)
+# محرّك التنويع (سامي 21 ديسمبر): كل فيديو بتركيبة مختلفة عن اللي قبلو. style.py يختارها ويكتبها في القصة.
+STYLE = {"hook": "slam", "caption": "pill", "trans": "diamond", "palette": "emerald", "backdrop": "scenes", "ending": "payoff", "camera": "drift", **story.get("style", {})}
+FIX = story.get("fix", {})          # إصلاحات مكتب المراجعة إن رجع الفيديو
+PERSONS = [0]
 W, H, FPS = 1080, 1920, 60
 HERE = os.path.dirname(os.path.abspath(__file__))
 FD = os.environ.get("DOAT_FONTS", os.path.join(HERE, "fonts"))
@@ -67,6 +71,7 @@ PAL = {
     "student": (0xFFE6EEE9, 0xFFC4D3C9, 0xFF9DB2A4),
 }
 def person(c, x, y, h, kind, t, walk=0., arm_l=0., arm_r=0., tilt=0., hop=0., face=1, talk=0., lean=0.):
+    PERSONS[0] += 1
     s = h / 400.
     ph = walk * math.pi * 2
     step = math.sin(ph) if walk else 0.
@@ -496,7 +501,55 @@ def _(c, t, k, e):
         c.drawLine(xx, yy, xx + 150, yy - 10, stroke(WHITE, 3, .18))
     return (W * .5, 760)
 
+# خلفية الزخرفة (فكرة «بساطة الصورة» في المقاطع الناجحة): نجمة ثمانية تتكرر وتدور ببطء، محراب مضيء، وشيء واحد في الوسط.
+def star8(cx, cy, r, inner=.62):
+    p = skia.Path()
+    for i in range(16):
+        a_ = math.radians(i * 22.5 - 90); rr = r if i % 2 == 0 else r * inner
+        (p.moveTo if i == 0 else p.lineTo)(cx + rr * math.cos(a_), cy + rr * math.sin(a_))
+    p.close(); return p
+def arch_path(x0, y0, x1, y1):
+    p = skia.Path(); mx = (x0 + x1) / 2; top = y0 + (x1 - x0) * .55
+    p.moveTo(x0, y1); p.lineTo(x0, top); p.cubicTo(x0, y0 + (x1 - x0) * .15, mx - (x1 - x0) * .12, y0 + 30, mx, y0)
+    p.cubicTo(mx + (x1 - x0) * .12, y0 + 30, x1, y0 + (x1 - x0) * .15, x1, top); p.lineTo(x1, y1); p.close(); return p
+def pattern_scene(c, name, t, k, e, cam):
+    c.drawPaint(skia.Paint(Shader=skia.GradientShader.MakeLinear([(0, 0), (0, H)], [0xFF0D5944, 0xFF073E2E, 0xFF032119], [0, .55, 1])))
+    step = 168 + (sum(map(ord, name)) % 3) * 26
+    c.save(); c.translate(W / 2 + cam * .3, H * .45); c.rotate(t * 1.6 + (sum(map(ord, name)) % 7) * 6)
+    for gx in range(-6, 7):
+        for gy in range(-9, 10):
+            x, y = gx * step, gy * step
+            c.drawPath(star8(x, y, step * .46), stroke(GOLD_L, 2.2, .14))
+            c.drawPath(star8(x + step / 2, y + step / 2, step * .2, .5), stroke(GOLD, 1.6, .1))
+    c.restore()
+    for i in range(5):                                 # أشعة من فوق
+        a0 = -18 + i * 9 + math.sin(t * .6 + i) * 2
+        ray = skia.Path(); ray.moveTo(W / 2, -80)
+        ray.lineTo(W / 2 + math.tan(math.radians(a0 - 2.5)) * 1600, 1500); ray.lineTo(W / 2 + math.tan(math.radians(a0 + 2.5)) * 1600, 1500); ray.close()
+        c.drawPath(ray, blurp(GOLD_L, 30, .05 + .03 * math.sin(t + i)))
+    ar = arch_path(190, 470, 890, 1420)
+    c.drawPath(ar, paint(0xFF021912, .42)); c.drawPath(ar, blurp(GOLD_L, 18, .35)); c.drawPath(ar, stroke(GOLD_L, 5, .75))
+    c.drawPath(arch_path(222, 512, 858, 1420), stroke(GOLD, 2, .45))
+    c.save(); c.clipPath(ar, skia.ClipOp.kIntersect, True)
+    focus = (W / 2, 980)
+    if name in ("mosque_out", "build", "care", "circle"): mosque_big(c, W / 2, 1300, 520, t)
+    elif name in ("book", "study", "ask", "food", "kids", "world"): book(c, W / 2, 1120, 330, t, flip=(k * .6) if k > .6 else 0)
+    elif name in ("heart", "heart_only"):
+        hp = heart_shape(W / 2, 1000, 300 * (1 + .04 * math.sin(t * 3)))
+        c.drawPath(hp, blurp(GOLD_L, 40, .5)); c.drawPath(hp, paint(GOLD, .9)); c.drawPath(hp, stroke(0xFFFFF1C4, 4, .8))
+    else:                                              # هلال ونجوم
+        c.drawCircle(W / 2, 960, 190, blurp(GOLD_L, 60, .35))
+        moon = skia.Path(); moon.addCircle(W / 2, 960, 170); cut = skia.Path(); cut.addCircle(W / 2 + 70, 930, 150)
+        moon = skia.Op(moon, cut, skia.PathOp.kDifference_PathOp); c.drawPath(moon, paint(0xFFF6DE97))
+        random.seed(5)
+        for _ in range(26):
+            x, y = 230 + random.random() * 620, 560 + random.random() * 760
+            c.drawPath(star8(x, y, 6 + random.random() * 8, .4), paint(GOLD_L, .5 + .5 * math.sin(t * 2 + x)))
+    c.restore()
+    return focus
+
 def draw_scene(c, name, t, k, e, cam, scroll):
+    if STYLE["backdrop"] == "pattern": return pattern_scene(c, name, t, k, e, cam)
     f, kind = SCENES.get(name, SCENES["kids"])
     if kind == "out": outside(c, t, cam, scroll)
     elif kind == "night": night_bg(c, t, cam)
@@ -511,7 +564,8 @@ def draw_scene(c, name, t, k, e, cam, scroll):
 # ═════════ البيانات ═════════
 VOICE = story["voice"]; mn = story["main"]; LEAD = 150
 NOPEOPLE = bool(story.get("noPeople"))   # كلام عن النبي ﷺ أو الصحابة: لا شخصيات أبدًا، مشاهد أشياء وأماكن فقط
-MAIN_LEN = mn["toMs"] - mn["fromMs"]; END = LEAD + MAIN_LEN + 350
+MAIN_LEN = mn["toMs"] - mn["fromMs"]; VEND = LEAD + MAIN_LEN
+END = VEND + (1700 if STYLE["ending"] == "payoff" else 650)
 def wide(ms): return mn["fromMs"] + ms - LEAD
 pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", VOICE, "-ac", "1", "-ar", "8000", "-f", "f32le", "-"], capture_output=True, check=True).stdout
 a = np.frombuffer(pcm, np.float32); hop = 80
@@ -552,6 +606,130 @@ STRIP = surf_img(W, 168, _strip)
 random.seed(7); DUST = [(random.random() * W, random.random() * H, .4 + random.random(), random.random() * 6.28) for _ in range(46)]
 SPARK = {}   # شرارات الكلمات المفتاحية
 
+# ═════════ التنويع: الألوان، الافتتاح، الكتابة، الخاتمة ═════════
+def grade(c):
+    pal = STYLE["palette"]
+    if pal == "night":
+        c.drawPaint(skia.Paint(Color4f=skia.Color4f.FromColor(0xFF0B1B3C), Alphaf=.38, BlendMode=skia.BlendMode.kMultiply))
+        c.drawPaint(skia.Paint(Color4f=skia.Color4f.FromColor(0xFF1E3A6A), Alphaf=.12, BlendMode=skia.BlendMode.kScreen))
+    elif pal == "dawn":
+        c.drawPaint(skia.Paint(Color4f=skia.Color4f.FromColor(0xFFF3C77A), Alphaf=.32, BlendMode=skia.BlendMode.kSoftLight))
+        c.drawPaint(skia.Paint(Shader=skia.GradientShader.MakeLinear([(0, 0), (0, H * .5)], [0x40F6D28C, 0x00F6D28C])))
+PILL = {"emerald": 0xFF031A13, "night": 0xFF071226, "dawn": 0xFF2A1A08}
+
+BOXES = []      # مربعات الكتابة في كل إطار، لمكتب المراجعة
+def box(kind, l, t_, r, b): BOXES.append((kind, l, t_, r, b))
+
+def wrap(face, text, size, maxw):
+    lines, cur = [], ""
+    for wd in text.split():
+        tr = (cur + " " + wd).strip()
+        if cur and face.blob(tr, size)[1] > maxw: lines.append(cur); cur = wd
+        else: cur = tr
+    if cur: lines.append(cur)
+    return lines
+
+HOOKWORD = None
+if STYLE["hook"] == "slam":                         # فكرة «الكتابة أولًا»: أقوى كلمة من كلام الشيخ تظهر قبل كل شيء
+    cand = keys[0]["text"] if keys else next((w["w"] for w in words if len(w["w"]) >= 4), "")
+    HOOKWORD = cand
+TYPED = CLEAN(" ".join((story.get("benefit") or "").split()[:7])).rstrip("،")
+def hook(c, ms):
+    hk = STYLE["hook"]
+    if hk == "slam" and HOOKWORD and ms < 1250:
+        d = ms / 1000; inn = back(d / .25, 2.4); out = 1 - ease((d - .95) / .3)
+        size = int(176 * FIX.get("textScale", 1)); b, w = AMIRI.blob(HOOKWORD, size)
+        while w > W - 160: size = int(size * .9); b, w = AMIRI.blob(HOOKWORD, size)
+        c.drawPaint(paint(0xFF000000, .35 * out))
+        c.save(); c.translate(W / 2, 820); c.scale(inn, inn)
+        c.drawTextBlob(b, -w / 2, 0, blurp(GOLD_L, 30, .6 * out))
+        c.drawTextBlob(b, -w / 2, 0, paint(DARK, out, Style=skia.Paint.kStroke_Style, StrokeWidth=12, StrokeJoin=skia.Paint.kRound_Join))
+        c.drawTextBlob(b, -w / 2, 0, paint(GOLD_L, out)); c.restore()
+        box("hook", W / 2 - w / 2 * inn, 820 - size * .8 * inn, W / 2 + w / 2 * inn, 820 + size * .3 * inn)
+    elif hk == "typewriter" and TYPED and ms < 2300:   # فكرة «ابدأ بالفكرة»: سطر الفائدة يُكتب حرفًا حرفًا
+        d = ms / 1000; out = 1 - ease((d - 1.9) / .4)
+        size = int(78 * FIX.get("textScale", 1)); lines = wrap(AMIRI, TYPED, size, W - 220)
+        total = len(TYPED); shown = int(total * cl(d / 1.3))
+        c.drawPaint(paint(0xFF000000, .45 * out))
+        y = 760 - (len(lines) - 1) * size * .65; done = 0
+        for ln in lines:
+            part = ln[: max(0, shown - done)]; done += len(ln) + 1
+            if not part: break
+            b, w = AMIRI.blob(part, size); fw = AMIRI.blob(ln, size)[1]
+            c.drawTextBlob(b, W / 2 + fw / 2 - w, y, paint(0xFFFFF6E0, out))
+            box("hook", W / 2 - fw / 2, y - size * .8, W / 2 + fw / 2, y + size * .3); y += size * 1.3
+        if shown < total and int(d * 4) % 2 == 0: c.drawRect(skia.Rect.MakeXYWH(W / 2 - 4, y - size * 1.25, 6, size * .9), paint(GOLD_L, out))
+    elif hk == "reveal" and ms < 1000:               # فكرة «الكشف المفاجئ»: يفتح المحراب على المشهد
+        p = inout(ms / 1000); x0 = W / 2 - 60 - 900 * p; x1 = W / 2 + 60 + 900 * p
+        ar = arch_path(x0, 900 - 300 - 1100 * p, x1, 1100 + 1200 * p)
+        c.save(); c.clipPath(ar, skia.ClipOp.kDifference, True); c.drawPaint(paint(0xFF02140E)); c.restore()
+        c.drawPath(ar, blurp(GOLD_L, 22, .7 * (1 - p))); c.drawPath(ar, stroke(GOLD_L, 6, 1 - p))
+
+def captions(c, ms):
+    tw = wide(ms); cj = -1
+    for n_, ch in enumerate(chunks):
+        if words[ch[0]]["t"] - 120 <= tw: cj = n_
+    if not (cj >= 0 and tw <= words[chunks[cj][-1]]["t"] + 1500 and ms <= VEND + 200): return
+    ch = chunks[cj]; st = STYLE["caption"]; sc_ = FIX.get("textScale", 1)
+    ca = ease((tw - words[ch[0]]["t"] + 120) / 160)
+    if st == "center":                                # فكرة «كلمة واحدة كبيرة»: الكلمة الحالية وحدها
+        cur = None
+        for i in ch:
+            if words[i]["t"] <= tw: cur = i
+        if cur is None: return
+        wt = words[cur]["t"]; size = int(118 * sc_); b, w = PLEX.blob(words[cur]["w"], size)
+        while w > W - 160: size = int(size * .9); b, w = PLEX.blob(words[cur]["w"], size)
+        pop = 1 + .12 * (1 - ease5((tw - wt) / 220)); y = 1600
+        c.save(); c.translate(W / 2, y); c.scale(pop, pop)
+        c.drawTextBlob(b, -w / 2, 6, blurp(0xFF000000, 14, .7))
+        c.drawTextBlob(b, -w / 2, 0, paint(DARK, 1, Style=skia.Paint.kStroke_Style, StrokeWidth=14, StrokeJoin=skia.Paint.kRound_Join))
+        c.drawTextBlob(b, -w / 2, 0, paint(GOLD_L if (tw - wt) < 260 else WHITE)); c.restore()
+        box("cap", W / 2 - w / 2 * pop, y - size * .8 * pop, W / 2 + w / 2 * pop, y + size * .3 * pop)
+        return
+    size = int((84 if st == "karaoke" else 76) * sc_); gap = int(36 * sc_)
+    blobs = [PLEX.blob(words[i]["w"], size) for i in ch]
+    total = sum(bw for _, bw in blobs) + gap * (len(ch) - 1)
+    if total > W - 160:                       # سطر طويل: الخط يصغر قليلًا بدل أن تتلاصق الكلمات
+        f_ = (W - 160) / total; size = int(size * f_); gap = int(gap * f_)
+        blobs = [PLEX.blob(words[i]["w"], size) for i in ch]
+        total = sum(bw for _, bw in blobs) + gap * (len(ch) - 1)
+    x = W / 2 + total / 2; y = 1640
+    if st == "pill":
+        pad = skia.RRect.MakeRectXY(skia.Rect.MakeLTRB(W / 2 - total / 2 - 36, y - 82, W / 2 + total / 2 + 36, y + 32), 28, 28)
+        c.drawRRect(pad, blurp(0xFF000000, 16, .35 * ca))
+        c.drawRRect(pad, paint(PILL[STYLE["palette"]], .62 * ca)); c.drawRRect(pad, stroke(GOLD, 1.5, .5 * ca))
+        box("pill", W / 2 - total / 2 - 36, y - 82, W / 2 + total / 2 + 36, y + 32)
+    for i, (bb, bw) in zip(ch, blobs):
+        x -= bw; wt = words[i]["t"]; said = tw >= wt; nxtw = words[i + 1]["t"] if i + 1 < len(words) else 1e12
+        cur_ = said and tw < nxtw
+        al = (1 if said else .38) * ca
+        rise = 18 * (1 - ease5((tw - wt) / 200)) if said else 0
+        pop = 1 + .07 * (1 - ease5((tw - wt) / 200)) if said else 1
+        c.save(); c.translate(x + bw / 2, y - rise); c.scale(pop, pop)
+        if st == "karaoke":                          # فكرة «الكلمة الحالية مظللة»: شريط ذهبي خلف الكلمة
+            if cur_: c.drawRRect(skia.RRect.MakeRectXY(skia.Rect.MakeLTRB(-bw / 2 - 12, -size * .82, bw / 2 + 12, size * .3), 16, 16), paint(GOLD_L, al))
+            c.drawTextBlob(bb, -bw / 2, 0, paint(DARK, al * (1 if cur_ else .9), Style=skia.Paint.kStroke_Style, StrokeWidth=0 if cur_ else 10, StrokeJoin=skia.Paint.kRound_Join))
+            c.drawTextBlob(bb, -bw / 2, 0, paint(DARK if cur_ else WHITE, al))
+        else:
+            if cur_: c.drawTextBlob(bb, -bw / 2, 0, blurp(GOLD_L, 12, .55 * al))
+            c.drawTextBlob(bb, -bw / 2, 0, paint(GOLD_L if cur_ else WHITE, al))
+            if cur_: c.drawRRect(skia.RRect.MakeRectXY(skia.Rect.MakeLTRB(-bw / 2, 14, -bw / 2 + bw * ease5((tw - wt) / 250), 20), 3, 3), paint(GOLD_L, al))
+        c.restore()
+        box("cap", x + bw / 2 - bw / 2 * pop, y - rise - size * .8 * pop, x + bw / 2 + bw / 2 * pop, y - rise + size * .3 * pop)
+        x -= gap
+
+PAYOFF = CLEAN(" ".join((story.get("benefit") or "").split()[:16])).rstrip("،")
+def payoff(c, ms):                                    # فكرة «الخاتمة التي تُشارَك»: الفائدة مكتوبة على هدوء
+    d = (ms - VEND - 150) / 1000; a_ = ease(d / .45)
+    c.drawPaint(paint(0xFF021912, .72 * a_))
+    diamond2d(c, W / 2, 560 - 30 * (1 - a_), 38, d * .6, a_)
+    size = int(66 * FIX.get("textScale", 1)); lines = wrap(AMIRI, PAYOFF, size, W - 200)[:5]
+    y = 760
+    for ln in lines:
+        b, w = AMIRI.blob(ln, size); c.drawTextBlob(b, W / 2 - w / 2, y + 20 * (1 - a_), paint(0xFFFFF6E0, a_))
+        box("payoff", W / 2 - w / 2, y - size * .8, W / 2 + w / 2, y + size * .3); y += size * 1.45
+    b, w = PLEX6.blob("دُعاة إلى الخير", 40); c.drawTextBlob(b, W / 2 - w / 2, y + 60, paint(GOLD_L, a_))
+
 # ═════════ الإطار ═════════
 SW = 560
 def frame(c, ms):
@@ -563,8 +741,10 @@ def frame(c, ms):
     nxt = scenes[ci + 1]["at"] if ci + 1 < len(scenes) else END
     dur = max(.5, (nxt - s["at"]) / 1000)
     dirx = (-1) ** ci
-    cam = dirx * 70 * (inout(k / dur) - .5)           # حركة كاميرا ناعمة طول المشهد
-    zoom = 1.03 + .06 * inout(k / dur) + .01 * e
+    if STYLE["camera"] == "push":                     # دفع ثابت نحو الوسط
+        cam = 0.; zoom = 1.0 + .12 * inout(k / dur) + .01 * e
+    else:                                              # حركة كاميرا ناعمة طول المشهد
+        cam = dirx * 70 * (inout(k / dur) - .5); zoom = 1.03 + .06 * inout(k / dur) + .01 * e
     scroll = k * 240
     c.save(); c.translate(W / 2, H * .56); c.scale(zoom, zoom); c.translate(-W / 2, -H * .56)
     focus = draw_scene(c, s["scene"], t, k, e, cam, scroll)
@@ -573,8 +753,14 @@ def frame(c, ms):
     if ci > 0 and ms - s["at"] < SW:                   # انتقال بالمعيّن المسطح
         p = (ms - s["at"]) / SW
         prev = scenes[ci - 1]; pk = (ms - prev["at"]) / 1000
-        ms_ = 2700 * inout(p) + 1
-        clip = skia.Path(); clip.moveTo(fx, fy - ms_); clip.lineTo(fx + ms_ * .66, fy); clip.lineTo(fx, fy + ms_); clip.lineTo(fx - ms_ * .66, fy); clip.close()
+        ms_ = 2700 * inout(p) + 1; tr = STYLE["trans"]
+        if tr == "girih": clip = star8(fx, fy, ms_ * .9, .55)
+        elif tr == "iris": clip = skia.Path(); clip.addCircle(fx, fy, ms_ * .8)
+        elif tr == "sweep":                            # خط ضوء مائل يمسح الشاشة
+            sx = -500 + (W + 1000) * inout(p); clip = skia.Path(); clip.addPoly([skia.Point(-600, -100), skia.Point(sx + 300, -100), skia.Point(sx - 300, H + 100), skia.Point(-600, H + 100)], True)
+        elif tr == "push":
+            clip = skia.Path(); clip.addRect(skia.Rect.MakeLTRB(W * (1 - inout(p)), -10, W + 10, H + 10))
+        else: clip = skia.Path(); clip.moveTo(fx, fy - ms_); clip.lineTo(fx + ms_ * .66, fy); clip.lineTo(fx, fy + ms_); clip.lineTo(fx - ms_ * .66, fy); clip.close()
         c.save(); c.clipPath(clip, skia.ClipOp.kDifference, True)
         pdir = (-1) ** (ci - 1); pdur = max(.5, (s["at"] - prev["at"]) / 1000)
         c.save(); c.translate(W / 2, H * .56); c.scale(1.09 + .03 * p, 1.09 + .03 * p); c.translate(-W / 2, -H * .56)
@@ -582,7 +768,14 @@ def frame(c, ms):
         c.drawPaint(paint(0xFF000000, .25 * p))
         c.restore()
         gp_ = stroke(GOLD_L, 26 * (1 - p) + 4, .8 * (1 - p)); gp_.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, 12)); c.drawPath(clip, gp_); c.drawPath(clip, stroke(0xFFFFF1C4, 8 * (1 - p) + 2, 1 - p))
-        diamond2d(c, fx, fy, 64 * (1 - p) + 22, p * 5, 1 - p)
+        if STYLE["trans"] == "diamond": diamond2d(c, fx, fy, 64 * (1 - p) + 22, p * 5, 1 - p)
+    if STYLE["ending"] == "loop" and ms > END - 560:   # الخاتمة ترجع للمشهد الأول (فكرة الحلقة: يعيد الفيديو بلا قطع)
+        p = (ms - (END - 560)) / 560; r_ = 1500 * inout(p) + 1
+        cp = skia.Path(); cp.addCircle(W / 2, H * .5, r_)
+        c.save(); c.clipPath(cp, skia.ClipOp.kIntersect, True)
+        draw_scene(c, scenes[0]["scene"], t, 0, 0, 0, 0); c.restore()
+        c.drawPath(cp, stroke(GOLD_L, 10 * (1 - p) + 2, 1 - p))
+    grade(c)
     for (dx, dy, sp, ph) in DUST:                      # غبار ذهبي في الضوء
         y = (dy - t * 38 * sp) % H; x = dx + math.sin(t + ph) * 22
         c.drawCircle(x, y, 2.3 * sp, paint(GOLD_L, .22 + .2 * math.sin(t * 2 + ph)))
@@ -593,8 +786,9 @@ def frame(c, ms):
         if 0 <= d < du:
             inn = back(d / .26, 2.2); out = 1 - ease((d - du + .3) / .3)
             shake = math.sin(d * 70) * 6 * (1 - ease(d / .3))
-            size = kw.get("size", 150); y = kw.get("y", 560)
+            size = int(kw.get("size", 150) * FIX.get("textScale", 1)); y = kw.get("y", 560) + FIX.get("keyY", 0)
             b, w = AMIRI.blob(kw["text"], size)
+            box("key", W / 2 - w / 2 * inn, y - size * .8 * inn, W / 2 + w / 2 * inn, y + size * .3 * inn)
             c.save(); c.translate(W / 2 + shake, y); c.rotate(kw.get("rot", -3)); c.scale(inn * (1 + .02 * math.sin(d * 10)), inn * (1 + .02 * math.sin(d * 10)))
             c.drawTextBlob(b, -w / 2, 10, blurp(0xFF000000, 18, .7 * out))
             c.drawTextBlob(b, -w / 2, 0, blurp(GOLD_L, 26, .55 * out))
@@ -613,35 +807,9 @@ def frame(c, ms):
                 ang = random.random() * 6.28; sp = 300 + random.random() * 500; life = cl(d / .9)
                 px, py = W / 2 + math.cos(ang) * sp * ease(life), y - size * .3 + math.sin(ang) * sp * .6 * ease(life) + 200 * life * life
                 c.drawCircle(px, py, 5 * (1 - life) + 1, paint(GOLD_L, (1 - life) * out))
-    # الكلام كلمة بكلمة
-    tw = wide(ms); cj = -1
-    for n_, ch in enumerate(chunks):
-        if words[ch[0]]["t"] - 120 <= tw: cj = n_
-    if cj >= 0 and tw <= words[chunks[cj][-1]]["t"] + 1500 and ms <= LEAD + MAIN_LEN + 200:
-        ch = chunks[cj]; size = 76; gap = 36   # مسافة واضحة بين الكلمات حتى وهي تقفز (سامي 21 ديسمبر)
-        blobs = [PLEX.blob(words[i]["w"], size) for i in ch]
-        total = sum(bw for _, bw in blobs) + gap * (len(ch) - 1)
-        if total > W - 140:                     # سطر طويل: الخط يصغر قليلًا بدل أن تتلاصق الكلمات
-            size = int(size * (W - 140) / total); gap = int(gap * (W - 140) / total)
-            blobs = [PLEX.blob(words[i]["w"], size) for i in ch]
-            total = sum(bw for _, bw in blobs) + gap * (len(ch) - 1)
-        x = W / 2 + total / 2; y = 1640
-        ca = ease((tw - words[ch[0]]["t"] + 120) / 160)
-        pad = skia.RRect.MakeRectXY(skia.Rect.MakeLTRB(W / 2 - total / 2 - 36, y - 82, W / 2 + total / 2 + 36, y + 32), 28, 28)
-        c.drawRRect(pad, blurp(0xFF000000, 16, .35 * ca))
-        c.drawRRect(pad, paint(0xFF031A13, .62 * ca)); c.drawRRect(pad, stroke(GOLD, 1.5, .5 * ca))
-        for i, (bb, bw) in zip(ch, blobs):
-            x -= bw; wt = words[i]["t"]; said = tw >= wt; nxtw = words[i + 1]["t"] if i + 1 < len(words) else 1e12
-            cur_ = said and tw < nxtw
-            col = GOLD_L if cur_ else WHITE
-            al = (1 if said else .38) * ca
-            rise = 18 * (1 - ease5((tw - wt) / 200)) if said else 0
-            pop = 1 + .07 * (1 - ease5((tw - wt) / 200)) if said else 1
-            c.save(); c.translate(x + bw / 2, y - rise); c.scale(pop, pop)
-            if cur_: c.drawTextBlob(bb, -bw / 2, 0, blurp(GOLD_L, 12, .55 * al))
-            c.drawTextBlob(bb, -bw / 2, 0, paint(col, al))
-            if cur_: c.drawRRect(skia.RRect.MakeRectXY(skia.Rect.MakeLTRB(-bw / 2, 14, -bw / 2 + bw * ease5((tw - wt) / 250), 20), 3, 3), paint(GOLD_L, al))
-            c.restore(); x -= gap
+    hook(c, ms)
+    captions(c, ms)
+    if STYLE["ending"] == "payoff" and ms > VEND + 150: payoff(c, ms)
     c.drawImage(STRIP, 0, H - 168)
     c.drawImageRect(GRAIN[int(ms / 1000 * 24) % len(GRAIN)], skia.Rect.MakeWH(W, H))
 
@@ -671,26 +839,46 @@ def sfx_track():
         return (s * .06 * np.minimum(1, tt * 40)).astype(np.float32)
     for sc_ in scenes[1:]: put(sc_["at"] - 120, whoosh())
     for kw in keys: put(kw["at"], thump()); put(kw["at"] + 30, shimmer())
+    if STYLE["hook"] == "slam" and HOOKWORD: put(40, thump())
+    if STYLE["ending"] == "payoff": put(VEND + 150, shimmer())
     path = f"{OUT}/sfx.wav"
     with wave.open(path, "wb") as wf:
         wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(SR)
         wf.writeframes((np.clip(out, -1, 1) * 32767).astype(np.int16).tobytes())
     return path
 
+# ═════════ فحص الكتابة (لمكتب المراجعة) ═════════
+ISSUES = []
+SAFE_L, SAFE_R, SAFE_T, SAFE_B = 28, W - 28, 90, H - 168 - 6
+def check_layout(ms):
+    for k_, l, t_, r, b in BOXES:
+        if l < SAFE_L or r > SAFE_R or t_ < SAFE_T or b > SAFE_B: ISSUES.append({"ms": int(ms), "kind": "offscreen", "what": k_})
+    caps = [x for x in BOXES if x[0] == "cap"]
+    for i in range(len(caps)):
+        for j in range(i + 1, len(caps)):
+            a_, b_ = caps[i], caps[j]
+            if min(a_[3], b_[3]) - max(a_[1], b_[1]) > 3 and min(a_[4], b_[4]) - max(a_[2], b_[2]) > 3: ISSUES.append({"ms": int(ms), "kind": "words_touch"})
+    for a_ in BOXES:
+        if a_[0] not in ("key", "hook"): continue
+        for b_ in BOXES:
+            if b_[0] in ("cap", "pill") and min(a_[3], b_[3]) - max(a_[1], b_[1]) > 3 and min(a_[4], b_[4]) - max(a_[2], b_[2]) > 3: ISSUES.append({"ms": int(ms), "kind": "text_overlap"})
+
 # ═════════ الإخراج ═════════
 if os.environ.get("STILLS"):          # صور ثابتة للفحص فقط
     sf = skia.Surface(W, H)
     for ms in [float(x) for x in os.environ["STILLS"].split(",")]:
-        sf.getCanvas().clear(0xFF000000); frame(sf.getCanvas(), ms); sf.makeImageSnapshot().save(f"{OUT}/still_{int(ms)}.png", skia.kPNG)
+        sf.getCanvas().clear(0xFF000000); BOXES.clear(); frame(sf.getCanvas(), ms); check_layout(ms); sf.makeImageSnapshot().save(f"{OUT}/still_{int(ms)}.png", skia.kPNG)
+    print(json.dumps({"issues": ISSUES[:10], "persons": PERSONS[0]}, ensure_ascii=False))
     sys.exit(0)
 N = int(END / 1000 * FPS); t0 = time.time()
 enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-                        "-c:v", "libx264", "-preset", os.environ.get("X264_PRESET", "medium"), "-crf", "18", "-maxrate", "4800k", "-bufsize", "9600k", "-pix_fmt", "yuv420p",
+                        "-c:v", "libx264", "-preset", os.environ.get("X264_PRESET", "medium"), "-crf", os.environ.get("X264_CRF", "18"), "-maxrate", "4800k", "-bufsize", "9600k", "-pix_fmt", "yuv420p",
                         "-profile:v", "high", "-movflags", "+faststart", f"{OUT}/video_only.mp4"], stdin=subprocess.PIPE)
 surf = skia.Surface(W, H); cv = surf.getCanvas()
 cover_at = int(story.get("coverMs", 1500) / 1000 * FPS)
 for f in range(N):
-    ms = f * 1000 / FPS; cv.clear(0xFF000000); frame(cv, ms)
+    ms = f * 1000 / FPS; cv.clear(0xFF000000); BOXES.clear(); frame(cv, ms)
+    if f % 3 == 0: check_layout(ms)
     img = surf.makeImageSnapshot(); enc.stdin.write(img.tobytes())
     if f == cover_at: img.save(f"{OUT}/cover.jpg", skia.kJPEG, 92)
 enc.stdin.close(); enc.wait(); t1 = time.time()
@@ -702,4 +890,5 @@ fc = (f"[1:a]atrim={ms_}:{me},asetpts=PTS-STARTPTS,afade=t=in:d=0.04,afade=t=out
 subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", f"{OUT}/video_only.mp4", "-i", VOICE, "-i", sfx, "-filter_complex", fc, "-map", "0:v", "-map", "[a]",
                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", f"{OUT}/video.mp4"], check=True)
 for f in ("video_only.mp4", "sfx.wav"): os.remove(f"{OUT}/{f}")
+json.dump({"issues": ISSUES[:30], "issueCount": len(ISSUES), "persons": PERSONS[0], "style": STYLE}, open(f"{OUT}/layout.json", "w"), ensure_ascii=False)
 print(json.dumps({"frames": N, "seconds": round(END / 1000, 1), "render_s": round(t1 - t0, 1), "total_s": round(time.time() - t0, 1)}))
