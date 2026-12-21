@@ -17,9 +17,12 @@ GRADE = {"warm": "warm golden hour light, deep emerald and gold palette", "soft"
 style = json.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "styles", st["style"] + ".json")))
 SAFE = ("no people, no humans, no faces, no hands, no human silhouettes, no figures, no characters, no animals, "
         "no text, no letters, no writing, no logos")
-FACE = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
-PROFILE = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_profileface.xml")
-HOG = cv2.HOGDescriptor(); HOG.setSVMDetector(cv2.HOGDescriptor_getDefaultPeopleDetector())
+try:
+    FACE = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    PROFILE = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_profileface.xml")
+    HOG = cv2.HOGDescriptor(); HOG.setSVMDetector(cv2.HOGDescriptor_getDefaultPeopleDetector())
+except Exception as e:
+    sys.exit(f"فحص «لا بشر» غير متاح ({type(e).__name__}): لا صور بلا فحص")
 
 
 def people(img):

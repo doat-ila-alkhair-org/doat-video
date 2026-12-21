@@ -2,7 +2,7 @@
 النص: Gemini (GEMINI_API_KEY) ← GitHub Models (GITHUB_TOKEN، مجاني) ← Pollinations (بلا مفتاح).
 الصور: Gemini (إن سمح المجاني) ← Hugging Face FLUX (HF_TOKEN) ← Pollinations FLUX (بلا مفتاح).
 إن فشل الكل يرجع None، والغرف عندها بديل مرسوم بالكود.  لا Claude هنا."""
-import base64, json, os, re, time, urllib.parse, urllib.request
+import base64, json, os, re, time, urllib.error, urllib.parse, urllib.request
 
 LOG = []
 CFG = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")))
@@ -11,8 +11,11 @@ CFG = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "c
 def _post(url, payload, headers, timeout=180):
     h = {"content-type": "application/json", "user-agent": "doat-video"}; h.update(headers)
     req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=h, method="POST")
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read(), r.headers.get("content-type", "")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read(), r.headers.get("content-type", "")
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"HTTP {e.code}: {e.read()[:220]!r}")
 
 
 def _json_from(text):
@@ -51,7 +54,8 @@ def _github_text(system, user):
                             {"model": model, "temperature": .7, "response_format": {"type": "json_object"},
                              "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]},
                             {"authorization": f"Bearer {tok}", "accept": "application/json"})
-            return json.loads(body)["choices"][0]["message"]["content"], f"github:{model}"
+            try: return json.loads(body)["choices"][0]["message"]["content"], f"github:{model}"
+            except Exception: raise RuntimeError(f"رد غير مفهوم: {body[:200]!r}")
         except Exception as e:
             LOG.append(f"github {model}: {type(e).__name__} {str(e)[:120]}")
     raise RuntimeError("GitHub Models لم يرد")
@@ -61,7 +65,17 @@ def _pollinations_text(system, user):
     body, _ = _post("https://text.pollinations.ai/openai",
                     {"model": "openai", "temperature": .7, "response_format": {"type": "json_object"},
                      "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}, {})
-    return json.loads(body)["choices"][0]["message"]["content"], "pollinations"
+    try: return json.loads(body)["choices"][0]["message"]["content"], "pollinations"
+    except Exception: raise RuntimeError(f"رد غير مفهوم: {body[:200]!r}")
+
+
+def probe():
+    """فحص سريع لكل مزوّد (للسجل فقط)."""
+    rep = {}
+    for name, fn in (("gemini", _gemini_text), ("github", _github_text), ("pollinations", _pollinations_text)):
+        try: t, who = fn("Reply with JSON only.", 'Return {"ok": true}'); rep[name] = f"يعمل ({who}): {t[:60]}"
+        except Exception as e: rep[name] = f"لا: {str(e)[:200]}"
+    return rep
 
 
 def ask_json(system, user, tries=2):

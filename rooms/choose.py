@@ -88,7 +88,13 @@ def fallback():
     return {"title": L["title"], "sentences": out}
 
 
+from llm import probe
+print("المزوّدون:", json.dumps(probe(), ensure_ascii=False))
 res, who = ask_json(SYSTEM, USER)
+if not res and not os.environ.get("GEMINI_API_KEY"):
+    # Pollinations يقبل نصًا أقصر: نعيد بمجموعة أصغر
+    small = "\n".join(f"[{s['i']}] {s['text']}" for s in pool[:max(8, len(pool) * C["promptWords"]["pollinations"] // max(1, budget))])
+    res, who = ask_json(SYSTEM, USER.replace(listing, small), tries=1)
 if not res or not res.get("sentences"):
     print("النموذج لم يرد:", LOG[-3:]); res, who = fallback(), "fallback"
 

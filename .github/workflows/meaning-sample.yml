@@ -30,7 +30,7 @@ jobs:
       - name: الأدوات
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg libegl1 >/dev/null
-          pip install -q --disable-pip-version-check skia-python uharfbuzz numpy faster-whisper opencv-python-headless
+          pip install -q --disable-pip-version-check skia-python uharfbuzz numpy faster-whisper opencv-python-headless==4.10.0.84
       - uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
