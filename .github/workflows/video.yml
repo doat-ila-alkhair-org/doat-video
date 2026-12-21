@@ -1,0 +1,58 @@
+# فيديو قصير لدرس عام في المسجد — دُعاة إلى الخير. مستودع عام لكود الرسم فقط (دقائق GitHub مجانية).
+# لا بيانات طلبة، ولا مفاتيح في الكود، ولا كود الموقع، ولا محتوى المجالس أو المجموعات الخاصة.
+# لا ينشر أي فيديو في أي مكان: التجربة تحفظ الفيديو ملفًا مؤقتًا ليوم واحد، والشيخ يوافق قبل أي نشر.
+name: video
+on:
+  workflow_dispatch:
+  repository_dispatch:
+    types: [doat-lesson-public]
+permissions:
+  contents: read
+concurrency:
+  group: video
+  cancel-in-progress: false
+jobs:
+  render:
+    # الإطلاق من الموقع: درس عام فقط، لا مجلس ولا خاص
+    if: github.event_name != 'repository_dispatch' || (github.event.client_payload.visibility == 'public' && github.event.client_payload.kind != 'council')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: .github/workflows/video.yml
+      - name: FFmpeg ومكتبة الرسم
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg libegl1 >/dev/null
+      - name: أدوات بايثون
+        run: pip install -q --disable-pip-version-check skia-python uharfbuzz qrcode numpy
+      - name: DeepFilterNet (تنظيف خفيف)
+        continue-on-error: true
+        run: |
+          f="$RUNNER_TEMP/deep-filter"
+          curl -fsSL --retry 3 -o "$f" https://github.com/Rikorose/DeepFilterNet/releases/download/v0.5.6/deep-filter-0.5.6-x86_64-unknown-linux-musl
+          echo "70775e251eee44c0f2451a1e833326cf8bcbbe304d3e7cd12851e6fce72ef7da  $f" | sha256sum -c -
+          chmod +x "$f"
+          echo "DOAT_DEEP_FILTER=$f" >> "$GITHUB_ENV"
+      - name: الإطلاق الآلي من الموقع (يُفعَّل بعد موافقة سامي)
+        if: github.event_name == 'repository_dispatch'
+        run: |
+          echo "وصلت إشارة درس عام. بناء ملف القصة آليًا من تفريغ الموقع لم يُفعَّل بعد؛ لا شيء يُصنع."
+          exit 0
+      - name: صوت الشيخ من Hugging Face (عام)
+        if: github.event_name != 'repository_dispatch'
+        run: python3 fetch_audio.py story/trial-tarbiya.json work
+      - name: الرسم (1080×1920، 60 صورة في الثانية)
+        if: github.event_name != 'repository_dispatch'
+        run: python3 render.py story/trial-tarbiya.json work/out
+      - name: الفيديو ملف مؤقت ليوم واحد (لا ينشر في أي مكان)
+        if: github.event_name != 'repository_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: video-${{ github.run_id }}
+          path: |
+            work/out/video.mp4
+            work/out/cover.jpg
+          retention-days: 1

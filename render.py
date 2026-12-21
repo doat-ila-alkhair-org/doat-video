@@ -1,0 +1,592 @@
+"""فيديو فائدة 9:16 بجودة إنتاج عالية (v3) لدروس المسجد العامة — دُعاة إلى الخير.
+
+قواعد سامي: صوت الشيخ وحده، دخول مباشر في الموضوع، شخصيات بلا وجوه تتحرك، معلومات الدرس في شريط صغير تحت،
+والمعيّن المسطح للانتقال فقط. هذا المستودع فيه كود الرسم فقط: لا بيانات طلبة، ولا مفاتيح، ولا كود الموقع.
+
+العمق: طبقات (بعيدة، وسط، قريبة) تتحرك بسرعات مختلفة مع الكاميرا. الإضاءة: مصباح دافئ، أشعة من النافذة، ظلال ناعمة،
+حواف ذهبية على الشخصيات، تعتيم الأطراف وحبيبات خفيفة. الكلمات: تصعد كلمة بكلمة، والكلمات المفتاحية تنزل بقوة مع بريق.
+الصوت: صوت الشيخ كما هو، وتحته مؤثرات خفيفة جدًا تنخفض وحدها حين يتكلم، بلا موسيقى.
+
+python3 render.py story.json out_dir
+"""
+import json, math, os, random, subprocess, sys, time, wave
+import numpy as np, skia, uharfbuzz as hb, qrcode
+
+story = json.load(open(sys.argv[1])); OUT = sys.argv[2]; os.makedirs(OUT, exist_ok=True)
+W, H, FPS = 1080, 1920, 60
+HERE = os.path.dirname(os.path.abspath(__file__))
+FD = os.environ.get("DOAT_FONTS", os.path.join(HERE, "fonts"))
+GOLD = 0xFFB7862B; GOLD_L = 0xFFF3D58A; GOLD_D = 0xFF8A5A14; EMER = 0xFF073E2E; WHITE = 0xFFFFFFFF; DARK = 0xFF052A20
+SKIN = 0xFFE3C3A0; SKIN_D = 0xFFC9A27C
+
+# ═════════ أدوات ═════════
+class Face:
+    def __init__(self, path):
+        blob = hb.Blob.from_file_path(path); face = hb.Face(blob); self.hb = hb.Font(face); self.upem = face.upem
+        self.tf = skia.Typeface.MakeFromFile(path)
+    def blob(self, text, size):
+        buf = hb.Buffer(); buf.add_str(text); buf.guess_segment_properties(); hb.shape(self.hb, buf, {})
+        k = size / self.upem; x = 0; g = []; p = []
+        for i, q in zip(buf.glyph_infos, buf.glyph_positions):
+            g.append(i.codepoint); p.append(skia.Point(x + q.x_offset * k, -q.y_offset * k)); x += q.x_advance * k
+        b = skia.TextBlobBuilder(); b.allocRunPos(skia.Font(self.tf, size), g, p); return b.make(), x
+AMIRI = Face(f"{FD}/amiri-arabic-700-normal.ttf")
+PLEX = Face(f"{FD}/ibm-plex-sans-arabic-arabic-700-normal.ttf")
+PLEX6 = Face(f"{FD}/ibm-plex-sans-arabic-arabic-600-normal.ttf")
+LATIN = Face(f"{FD}/ibm-plex-sans-arabic-latin-600-normal.ttf")
+
+def cl(t): return max(0., min(1., t))
+def ease(t): t = cl(t); return 1 - (1 - t) ** 3
+def ease5(t): t = cl(t); return 1 - (1 - t) ** 5
+def inout(t): t = cl(t); return t * t * t * (t * (t * 6 - 15) + 10)
+def back(t, c=1.7): t = cl(t); return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2
+def lerp(a, b, t): return a + (b - a) * t
+def paint(color, alpha=1.0, **kw):
+    p = skia.Paint(AntiAlias=True, Color=color, **kw); p.setAlphaf(cl(alpha) * ((color >> 24) & 255) / 255); return p
+def stroke(color, w, alpha=1.0): return paint(color, alpha, Style=skia.Paint.kStroke_Style, StrokeWidth=w, StrokeCap=skia.Paint.kRound_Cap, StrokeJoin=skia.Paint.kRound_Join)
+def blurp(color, sigma, alpha):
+    p = skia.Paint(AntiAlias=True, Color=color, MaskFilter=skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, sigma)); p.setAlphaf(cl(alpha)); return p
+def glow(c, x, y, r, color, a): c.drawCircle(x, y, r, blurp(color, r * .45, a))
+def radial(c, x, y, r, inner, a=1.):
+    p = skia.Paint(Shader=skia.GradientShader.MakeRadial((x, y), r, [inner, inner & 0x00FFFFFF], [0, 1])); p.setAlphaf(cl(a)); c.drawCircle(x, y, r, p)
+def surf_img(w, h, draw):
+    s = skia.Surface(int(w), int(h)); cc = s.getCanvas(); cc.clear(0x00000000); draw(cc); return s.makeImageSnapshot()
+def text_c(c, face, text, size, cx, y, color, alpha=1., scale=1., shadow=True, rot=0.):
+    if alpha <= .003: return 0
+    b, w = face.blob(text, size)
+    c.save(); c.translate(cx, y); c.rotate(rot); c.scale(scale, scale)
+    if shadow: c.drawTextBlob(b, -w / 2, 6, blurp(0xFF000000, 10, .55 * alpha))
+    c.drawTextBlob(b, -w / 2, 0, paint(color, alpha)); c.restore(); return w
+
+# ═════════ الشخصيات (بلا وجوه) ═════════
+PAL = {
+    "man":   (0xFFFBF3E2, 0xFFD9C8A4, 0xFFB9A57E),
+    "boy":   (0xFFF1E6CC, 0xFFD2C29E, 0xFFAF9D78),
+    "woman": (0xFF6B4524, 0xFF4E3118, 0xFF372111),
+}
+def person(c, x, y, h, kind, t, walk=0., arm_l=0., arm_r=0., tilt=0., hop=0., face=1, talk=0., lean=0.):
+    s = h / 400.
+    ph = walk * math.pi * 2
+    step = math.sin(ph) if walk else 0.
+    bounce = (abs(math.sin(ph)) * 9 if walk else 0) + math.sin(t * 2.1 + x * .013) * 2.5 + talk * 7 + hop
+    light, mid, dark = PAL[kind]
+    c.save(); c.translate(x, y)
+    # ظل ناعم على الأرض
+    c.drawOval(skia.Rect.MakeLTRB(-110 * s, -14 * s, 110 * s, 16 * s), blurp(0xFF000000, 10 * s, .32))
+    c.scale(s * face, s)
+    for side, p in ((-1, step), (1, -step)):     # القدمان
+        fx = side * 32 + p * 32; lift = max(0, p) * 16
+        c.drawRRect(skia.RRect.MakeRectXY(skia.Rect.MakeLTRB(fx - 26, -20 - lift, fx + 36, -lift), 12, 12), paint(0xFF2F2216))
+    c.translate(0, -bounce); c.rotate(lean + (math.sin(ph) * 2 if walk else 0))
+    sway = math.sin(t * 1.7 + x * .02) * 3 + step * 9
+    body = skia.Path(); body.moveTo(-58, -300); body.cubicTo(-92, -235, -102, -90, -90 + sway, -14); body.lineTo(90 + sway, -14)
+    body.cubicTo(102, -90, 92, -235, 58, -300); body.close()
+    c.drawPath(body, skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeLinear([(-100, -300), (100, -20)], [light, mid, dark], [0, .55, 1])))
+    # طيات الثوب
+    for fx, fy in ((-30, 0), (18, 0), (52, 0)):
+        fp = skia.Path(); fp.moveTo(fx * .5, -250); fp.cubicTo(fx * .7, -170, fx + sway * .4, -90, fx + sway * .8, -18)
+        c.drawPath(fp, stroke(dark, 3, .35))
+    if kind != "woman":   # فتحة الصدر وأزرار ذهبية
+        c.drawLine(0, -296, 0, -205, stroke(dark, 3, .45))
+        for by in (-280, -258, -236): c.drawCircle(0, by, 3.5, paint(GOLD))
+    # حافة ضوء دافئة من جهة المصباح
+    c.save(); c.clipRect(skia.Rect.MakeLTRB(20, -320, 140, 0)); c.drawPath(body, stroke(GOLD_L, 5, .45)); c.restore()
+    def arm(sx, ang, back_side):
+        a = math.radians(ang + (math.sin(ph) * 24 * (1 if back_side else -1) if walk else 0))
+        ex, ey = sx + math.sin(a) * 100, -285 + math.cos(a) * 100
+        fa = a + math.radians(28 if ang > 40 else 12)
+        hx, hy = ex + math.sin(fa) * 88, ey + math.cos(fa) * 88
+        pth = skia.Path(); pth.moveTo(sx, -285); pth.lineTo(ex, ey); pth.lineTo(hx, hy)
+        c.drawPath(pth, stroke(dark if back_side else mid, 32)); c.drawPath(pth, stroke(light if not back_side else mid, 24, .9))
+        c.drawCircle(hx, hy, 16, paint(SKIN)); c.drawCircle(hx + 3, hy + 3, 16, paint(SKIN_D, .35))
+        return hx, hy
+    arm(-40, arm_l, True)
+    hand = arm(40, arm_r, False)
+    c.save(); c.translate(0, -348); c.rotate(tilt)
+    if kind == "woman":
+        c.drawCircle(0, 0, 62, paint(0xFF4A2F18)); c.drawCircle(5, 5, 38, paint(SKIN)); c.drawCircle(13, 10, 34, paint(SKIN_D, .25))
+        cape = skia.Path(); cape.moveTo(-62, 0); cape.cubicTo(-78, 58, -72, 88, -64, 110); cape.lineTo(64, 110); cape.cubicTo(72, 88, 78, 58, 62, 0); cape.close()
+        c.drawPath(cape, paint(0xFF4A2F18)); c.drawCircle(5, 3, 38, paint(SKIN)); c.drawCircle(13, 9, 33, paint(SKIN_D, .22))
+        c.drawArc(skia.Rect.MakeLTRB(-62, -62, 62, 62), 200, 70, False, stroke(GOLD_L, 4, .35))
+    else:
+        c.drawCircle(0, 0, 50, paint(SKIN)); c.drawCircle(10, 8, 44, paint(SKIN_D, .22))
+        if kind == "man":
+            bd = skia.Path(); bd.moveTo(-36, 22); bd.cubicTo(-30, 60, 30, 60, 36, 22); bd.cubicTo(18, 36, -18, 36, -36, 22); bd.close()
+            c.drawPath(bd, paint(0xFF3B2A1C))
+        cap = skia.Path(); cap.addArc(skia.Rect.MakeLTRB(-53, -55, 53, 16), 180, 180); cap.close()
+        c.drawPath(cap, paint(WHITE)); c.drawLine(-50, -12, 50, -12, stroke(0xFFDCD2BE, 4))
+        c.drawArc(skia.Rect.MakeLTRB(-50, -50, 50, 50), 300, 60, False, stroke(GOLD_L, 4, .4))
+    c.restore(); c.restore()
+    return x + hand[0] * s * face, y + (hand[1] - bounce) * s
+
+# ═════════ الأشياء ═════════
+def book(c, x, y, w, t, flip=0.):
+    c.save(); c.translate(x, y)
+    st = skia.Path(); st.moveTo(-w * .45, w * .32); st.lineTo(w * .45, -w * .02); st.moveTo(w * .45, w * .32); st.lineTo(-w * .45, -w * .02)
+    c.drawPath(st, stroke(0xFF6E461B, w * .055)); c.drawPath(st, stroke(0xFF9A6A30, w * .025))
+    for side in (-1, 1):
+        pg = skia.Path(); pg.moveTo(0, 0); pg.cubicTo(side * w * .2, -w * .08, side * w * .35, -w * .06, side * w * .5, -w * .02)
+        pg.lineTo(side * w * .5, -w * .32); pg.cubicTo(side * w * .35, -w * .36, side * w * .2, -w * .38, 0, -w * .3); pg.close()
+        c.drawPath(pg, skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeLinear([(0, 0), (side * w * .5, 0)], [0xFFEFE3C8, 0xFFFFFAEE], [0, 1])))
+        c.drawPath(pg, stroke(GOLD, 3, .8))
+        for k in range(5):
+            yy = -w * (.25 - k * .045); c.drawLine(side * w * .08, yy, side * w * .42, yy + w * .01, stroke(0xFF9C8360, 2.5, .6))
+    if flip > 0:
+        f = flip % 1; sx = math.cos(f * math.pi); lift = math.sin(f * math.pi) * w * .1
+        pg = skia.Path(); pg.moveTo(0, 0); pg.lineTo(sx * w * .5, -w * .02 - lift); pg.lineTo(sx * w * .5, -w * .32 - lift); pg.lineTo(0, -w * .3); pg.close()
+        c.drawPath(pg, paint(0xFFFFFBF0)); c.drawPath(pg, stroke(GOLD, 2, .6))
+    radial(c, 0, -w * .2, w * .8, 0xFFF3D58A, .35 + .12 * math.sin(t * 4))
+    c.restore()
+
+def phone(c, x, y, t, a=1.):
+    radial(c, x, y, 260, 0xFF7FD8FF, (.35 + .15 * math.sin(t * 7)) * a)
+    c.drawRRect(skia.RRect.MakeRectXY(skia.Rect.MakeXYWH(x - 42, y - 76, 84, 152), 17, 17), paint(0xFF141C26, a))
+    c.drawRRect(skia.RRect.MakeRectXY(skia.Rect.MakeXYWH(x - 35, y - 65, 70, 130), 10, 10),
+                skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeLinear([(x, y - 65), (x, y + 65)], [0xFFBFF0FF, 0xFF5CB8E8], [0, 1])))
+
+ICOL = [0xFFE86A5C, 0xFF5CB8E8, 0xFFE8C65C, 0xFF8BE85C, 0xFFC45CE8, 0xFFE89A5C]
+def app_icons(c, x, y, t, k, n=6):
+    for i in range(n):
+        d = ease((k - i * .08) * 2.5)
+        if d <= 0: continue
+        a = t * 1.5 + i * 2 * math.pi / n; r = (120 + 130 * d) + 18 * math.sin(t * 3 + i)
+        ix, iy = x + r * math.cos(a), y + r * .62 * math.sin(a); depth = .75 + .25 * math.sin(a)
+        c.save(); c.translate(ix, iy); c.rotate(math.sin(t * 4 + i) * 12); sc = back(d * 1.2) * depth; c.scale(sc, sc)
+        c.drawRRect(skia.RRect.MakeRectXY(skia.Rect.MakeXYWH(-34, -30, 68, 68), 17, 17), blurp(0xFF000000, 6, .3))
+        c.drawRRect(skia.RRect.MakeRectXY(skia.Rect.MakeXYWH(-34, -34, 68, 68), 17, 17), paint(ICOL[i % 6], .95))
+        c.drawCircle(0, 0, 13, paint(WHITE, .9)); c.restore()
+
+def table_food(c, x, y, w, t):
+    c.save(); c.translate(x, y)
+    c.drawOval(skia.Rect.MakeLTRB(-w * .55, w * .26, w * .55, w * .36), blurp(0xFF000000, 12, .35))
+    c.drawRRect(skia.RRect.MakeRectXY(skia.Rect.MakeLTRB(-w / 2, -w * .08, w / 2, 0), 14, 14),
+                skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeLinear([(0, -w * .08), (0, 0)], [0xFFA8733A, 0xFF7A4E20], [0, 1])))
+    for lx in (-.42, .36): c.drawRect(skia.Rect.MakeLTRB(w * lx, 0, w * (lx + .06), w * .32), paint(0xFF5E3C17))
+    c.drawArc(skia.Rect.MakeLTRB(-w * .3, -w * .2, -w * .02, w * .04), 0, 180, True, paint(0xFFF7EDD8))
+    for k in range(4): c.drawCircle(-w * .24 + k * .06 * w, -w * .1, w * .032, paint([0xFFD9A441, 0xFFC0702E, 0xFF9DBE5A, 0xFFD9A441][k]))
+    c.drawRRect(skia.RRect.MakeRectXY(skia.Rect.MakeLTRB(w * .1, -w * .21, w * .2, -w * .08), 7, 7), paint(0xFFF7EDD8))
+    c.drawRRect(skia.RRect.MakeRectXY(skia.Rect.MakeLTRB(w * .25, -w * .25, w * .34, -w * .08), 7, 7), paint(0xFFDDEFF0, .85))
+    for k in range(3):
+        p = (t * .7 + k * .33) % 1; sx = -w * .16 + k * w * .05
+        sp = skia.Path(); sp.moveTo(sx, -w * .2); sp.cubicTo(sx - 22, -w * .2 - 40 * p - 20, sx + 22, -w * .2 - 70 * p - 30, sx, -w * .2 - 120 * p - 30)
+        c.drawPath(sp, stroke(WHITE, 7, .45 * (1 - p)))
+    c.restore()
+
+def heart_shape(x, y, s):
+    p = skia.Path(); p.moveTo(x, y + s * .35)
+    p.cubicTo(x - s * .9, y - s * .2, x - s * .45, y - s * .85, x, y - s * .38)
+    p.cubicTo(x + s * .45, y - s * .85, x + s * .9, y - s * .2, x, y + s * .35); p.close(); return p
+
+def diamond2d(c, x, y, s, rot, a=1.):
+    c.save(); c.translate(x, y); c.rotate(rot)
+    p = skia.Path(); p.moveTo(0, -s); p.lineTo(s * .66, 0); p.lineTo(0, s); p.lineTo(-s * .66, 0); p.close()
+    glow(c, 0, 0, s * 1.2, GOLD_L, .5 * a)
+    c.drawPath(p, paint(GOLD, a))
+    for pts, col, al in (([(0, -s), (s * .66, 0), (0, 0)], 0xFFF6DE97, 1), ([(0, s), (-s * .66, 0), (0, 0)], GOLD_D, .85), ([(0, -s), (-s * .66, 0), (0, 0)], 0xFFE2B455, 1)):
+        q = skia.Path(); q.addPoly([skia.Point(*xy) for xy in pts], True); c.drawPath(q, paint(col, al * a))
+    c.drawPath(p, stroke(0xFFFFF1C4, 2.5, .8 * a)); c.restore()
+
+# ═════════ الخلفيات بطبقات (تُرسم مرة وتُحرّك) ═════════
+SPAN = W + 360   # أعرض من الشاشة لتحرك الكاميرا
+def build_room():
+    def far(c):
+        c.drawPaint(skia.Paint(Shader=skia.GradientShader.MakeLinear([(0, 0), (0, H)], [0xFF0C523D, 0xFF07402F, 0xFF04281D], [0, .6, 1])))
+        for gy in range(-40, 1300, 150):          # زخرفة الجدار
+            for gx in range(-40, SPAN + 80, 150):
+                p = skia.Path()
+                for i in range(16):
+                    a = math.pi / 8 * i; r = 46 if i % 2 == 0 else 29
+                    (p.moveTo if i == 0 else p.lineTo)(gx + (75 if (gy // 150) % 2 else 0) + r * math.cos(a), gy + r * math.sin(a))
+                p.close(); c.drawPath(p, stroke(GOLD, 2, .07))
+        wx, wy = SPAN * .5, 330      # النافذة المقوسة
+        arch = skia.Path(); arch.moveTo(wx - 175, wy + 400); arch.lineTo(wx - 175, wy + 120); arch.cubicTo(wx - 175, wy - 25, wx - 42, wy - 65, wx, wy - 115)
+        arch.cubicTo(wx + 42, wy - 65, wx + 175, wy - 25, wx + 175, wy + 120); arch.lineTo(wx + 175, wy + 400); arch.close()
+        c.drawPath(arch, skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeLinear([(0, wy - 115), (0, wy + 400)], [0xFF0B1E3A, 0xFF1C3E5E], [0, 1])))
+        c.save(); c.clipPath(arch, doAntiAlias=True)
+        moon = skia.Path(); moon.addCircle(wx + 60, wy + 60, 56); cut = skia.Path(); cut.addCircle(wx + 86, wy + 44, 49)
+        glow(c, wx + 60, wy + 60, 120, GOLD_L, .25)
+        c.drawPath(skia.Op(moon, cut, skia.PathOp.kDifference_PathOp), paint(0xFFF8E7B0))
+        # مآذن بعيدة في النافذة
+        for mx, mh in ((wx - 120, 160), (wx - 40, 110), (wx + 120, 140)):
+            c.drawRect(skia.Rect.MakeLTRB(mx - 9, wy + 400 - mh, mx + 9, wy + 400), paint(0xFF07182C))
+            c.drawCircle(mx, wy + 400 - mh - 10, 12, paint(0xFF07182C))
+        c.restore()
+        c.drawPath(arch, stroke(0xFF8A5A24, 22)); c.drawPath(arch, stroke(GOLD, 6, .95))
+        c.drawRect(skia.Rect.MakeLTRB(wx - 200, wy + 400, wx + 200, wy + 422), paint(0xFF8A5A24))
+        # رف كتب
+        for sx in (SPAN * .14, SPAN * .80):
+            c.drawRect(skia.Rect.MakeLTRB(sx - 130, 760, sx + 130, 776), paint(0xFF6E461B))
+            random.seed(int(sx))
+            bx = sx - 120
+            while bx < sx + 110:
+                bw = 16 + random.random() * 14; bh = 70 + random.random() * 45
+                c.drawRect(skia.Rect.MakeLTRB(bx, 760 - bh, bx + bw, 760), paint(random.choice([0xFF7A2E2A, 0xFF1F4E3D, 0xFF2D3E66, 0xFF8A5A24, 0xFF5A3A62])))
+                c.drawLine(bx + 3, 760 - bh + 10, bx + bw - 3, 760 - bh + 10, stroke(GOLD, 2, .7)); bx += bw + 3
+        # المصباح المعلق
+        lx = SPAN * .82
+        c.drawLine(lx, 0, lx, 470, stroke(0xFF3A2A1C, 3))
+        lamp = skia.Path(); lamp.moveTo(lx - 46, 470); lamp.lineTo(lx, 410); lamp.lineTo(lx + 46, 470); lamp.lineTo(lx, 560); lamp.close()
+        c.drawPath(lamp, paint(GOLD)); c.drawPath(lamp, stroke(0xFFFFE9A8, 3, .8))
+        # الأرض والسجادة
+        c.drawRect(skia.Rect.MakeLTRB(0, 1270, SPAN, H), skia.Paint(Shader=skia.GradientShader.MakeLinear([(0, 1270), (0, H)], [0xFF06301F, 0xFF031A11], [0, 1])))
+        rug = skia.Path(); rug.moveTo(SPAN * .18, 1300); rug.lineTo(SPAN * .82, 1300); rug.lineTo(SPAN * .95, 1700); rug.lineTo(SPAN * .05, 1700); rug.close()
+        c.drawPath(rug, paint(0xFF5A1E1E)); c.drawPath(rug, stroke(GOLD, 6, .8))
+        inner = skia.Path(); inner.moveTo(SPAN * .23, 1325); inner.lineTo(SPAN * .77, 1325); inner.lineTo(SPAN * .88, 1675); inner.lineTo(SPAN * .12, 1675); inner.close()
+        c.drawPath(inner, stroke(GOLD, 3, .5))
+        for k in range(7):
+            mx = SPAN * (.25 + k * .085); d = skia.Path(); d.moveTo(mx, 1440); d.lineTo(mx + 28, 1480); d.lineTo(mx, 1520); d.lineTo(mx - 28, 1480); d.close()
+            c.drawPath(d, paint(GOLD, .45))
+    def near(c):   # ستائر قريبة ضبابية في الحافتين
+        for side in (0, 1):
+            x0 = 0 if side == 0 else SPAN - 140
+            p = skia.Path(); p.addRect(skia.Rect.MakeLTRB(x0, -50, x0 + 140, H + 50))
+            c.drawPath(p, blurp(0xFF3A1414, 22, .85))
+            for k in range(4): c.drawLine(x0 + 20 + k * 32, -50, x0 + 30 + k * 32, H + 50, blurp(0xFF5A2020, 8, .7))
+    return surf_img(SPAN, H, far), surf_img(SPAN, H, near)
+def build_outside():
+    def far(c):
+        c.drawPaint(skia.Paint(Shader=skia.GradientShader.MakeLinear([(0, 0), (0, 1250)], [0xFF1A2F55, 0xFF7A4E5E, 0xFFE8A86A], [0, .6, 1])))
+        glow(c, SPAN * .7, 930, 260, 0xFFFFD58A, .7); c.drawCircle(SPAN * .7, 930, 90, paint(0xFFFFE7B0))
+        random.seed(5)
+        x = 0
+        while x < SPAN:   # مدينة بعيدة
+            bw = 60 + random.random() * 90; bh = 90 + random.random() * 160
+            c.drawRect(skia.Rect.MakeLTRB(x, 1180 - bh, x + bw, 1190), paint(0xFF3A2A44, .85)); x += bw + 6
+        for mx in (SPAN * .32, SPAN * .58):
+            c.drawRect(skia.Rect.MakeLTRB(mx - 12, 780, mx + 12, 1190), paint(0xFF2A1E36))
+            dm = skia.Path(); dm.moveTo(mx - 90, 1000); dm.cubicTo(mx - 90, 880, mx + 90, 880, mx + 90, 1000); dm.close(); c.drawPath(dm, paint(0xFF2A1E36))
+            c.drawCircle(mx, 765, 14, paint(GOLD_L, .9))
+    def mid(c):
+        for k in range(5):
+            x0 = -200 + k * 420; hp = skia.Path(); hp.moveTo(x0, 1260); hp.cubicTo(x0 + 120, 1120, x0 + 300, 1120, x0 + 420, 1260); hp.close()
+            c.drawPath(hp, paint(0xFF0F5A43))
+        c.drawRect(skia.Rect.MakeLTRB(0, 1240, SPAN, H), skia.Paint(Shader=skia.GradientShader.MakeLinear([(0, 1240), (0, H)], [0xFF0B4A37, 0xFF04281D], [0, 1])))
+        path = skia.Path(); path.moveTo(SPAN * .3, 1240); path.lineTo(SPAN * .7, 1240); path.lineTo(SPAN, H); path.lineTo(0, H); path.close()
+        c.drawPath(path, paint(0xFFC9A86A, .35))
+    def near(c):
+        random.seed(9)
+        for k in range(60):
+            gx = random.random() * SPAN; gh = 40 + random.random() * 90
+            g = skia.Path(); g.moveTo(gx, H); g.quadTo(gx + 10, H - gh * .6, gx + 4 + random.random() * 20, H - gh)
+            c.drawPath(g, blurp(0xFF0A3A2A, 4, .9))
+    return surf_img(SPAN, H, far), surf_img(SPAN, H, mid), surf_img(SPAN, H, near)
+ROOM = build_room(); OUTS = build_outside()
+VIGN = surf_img(W, H, lambda c: c.drawPaint(skia.Paint(Shader=skia.GradientShader.MakeRadial((W / 2, H * .48), 1250, [0x00000000, 0x00000000, 0xAA000000], [0, .55, 1]))))
+rng = np.random.default_rng(1)
+GRAIN = []
+for _ in range(6):
+    n = (rng.random((H // 2, W // 2)) * 14).astype(np.uint8)   # مضروبة مسبقًا في الشفافية (14 من 255)
+    a = np.dstack([n, n, n, np.full_like(n, 14)])
+    GRAIN.append(skia.Image.fromarray(a, colorType=skia.ColorType.kRGBA_8888_ColorType))
+
+def layer(c, img, cam, depth, y=0):
+    c.drawImage(img, -(SPAN - W) / 2 - cam * depth, y)
+
+def room(c, t, cam):
+    far, _ = ROOM
+    layer(c, far, cam, .35)
+    # أشعة من النافذة
+    wx = SPAN * .5 - (SPAN - W) / 2 - cam * .35
+    c.save()
+    for k in range(3):
+        a = .05 + .025 * math.sin(t * .8 + k)
+        bp = skia.Path(); bp.moveTo(wx - 140 + k * 90, 380); bp.lineTo(wx - 20 + k * 90, 380); bp.lineTo(wx + 260 + k * 160, 1500); bp.lineTo(wx + 40 + k * 160, 1500); bp.close()
+        c.drawPath(bp, blurp(0xFFFFF1C4, 30, a))
+    c.restore()
+    lx = SPAN * .82 - (SPAN - W) / 2 - cam * .35
+    radial(c, lx, 500, 520, 0xFFFFD58A, .32 + .03 * math.sin(t * 5))
+def room_front(c, t, cam):
+    layer(c, ROOM[1], cam, 1.25)
+def outside(c, t, cam, scroll=0.):
+    far, mid, _ = OUTS
+    layer(c, far, cam + scroll * .15, .3)
+    layer(c, mid, cam + scroll * .55, .6)
+def outside_front(c, t, cam, scroll=0.):
+    layer(c, OUTS[2], cam + scroll * 1.2, 1.25)
+
+# ═════════ المشاهد ═════════
+FL = 1300
+SCENES = {}
+def sc(name, kind="room"):
+    def deco(f): SCENES[name] = (f, kind); return f
+    return deco
+
+@sc("kids")
+def _(c, t, k, e):
+    bx = lerp(W + 160, W * .52, ease5(k / 1.1)); walking = k < 1.1
+    person(c, W * .2, FL, 540, "man", t, arm_r=lerp(0, 72, ease((k - .6) / .5)), arm_l=lerp(0, 48, ease((k - .6) / .5)), tilt=-6 * ease(k / .8), talk=e)
+    person(c, W * .82, FL, 505, "woman", t, arm_r=60 + 26 * math.sin(t * 8) if k > .4 else 0, face=-1)
+    person(c, bx, FL, 340, "boy", t, walk=t * 2.4 if walking else 0, arm_r=20, face=-1, hop=abs(math.sin(k * 7)) * 22 * ease((k - 1.1) / .2) * (1 - ease((k - 1.7) / .3)))
+    return (bx, FL - 430)
+@sc("world")
+def _(c, t, k, e):
+    person(c, lerp(W * .2, -220, ease((k - .3) / 1.6)), FL, 540, "man", t, walk=t * 1.8 if .3 < k < 1.9 else 0, face=-1)
+    person(c, W * .5, FL, 340, "boy", t, arm_r=95, arm_l=80, tilt=12, lean=-3)
+    phone(c, W * .5 + 72, FL - 236, t); app_icons(c, W * .5 + 40, FL - 340, t, k)
+    return (W * .5 + 60, FL - 540)
+@sc("care")
+def _(c, t, k, e):
+    fx = lerp(-220, W * .5 - 150, ease5(k / 1.2))
+    person(c, W * .5 + 60, FL, 340, "boy", t, arm_r=lerp(95, 10, ease((k - 1) / .4)), tilt=lerp(12, -8, ease((k - 1) / .4)), face=-1)
+    if k < 1.4: phone(c, W * .5 + 20, FL - 236 + 220 * ease((k - 1) / .4), t, 1 - ease((k - 1) / .4))
+    person(c, fx, FL, 540, "man", t, walk=t * 2 if k < 1.2 else 0, arm_r=lerp(0, 62, ease((k - 1.1) / .4)), tilt=8 * ease((k - 1.2) / .4))
+    return (W * .5, FL - 580)
+@sc("walk", "out")
+def _(c, t, k, e):
+    person(c, W * .38, 1260, 540, "man", t, walk=t * 1.7, arm_r=35, talk=e)
+    person(c, W * .6, 1260, 340, "boy", t, walk=t * 2.2, arm_l=30)
+    return (W * .5, 1260 - 620)
+@sc("study")
+def _(c, t, k, e):
+    person(c, W * .29, FL, 340, "boy", t, arm_r=70, arm_l=60, tilt=6 + 4 * math.sin(t * 3))
+    book(c, W * .52, FL - 255, 250, t, flip=(k * .7) if k > .5 else 0)
+    person(c, W * .77, FL, 540, "man", t, arm_r=lerp(0, 105, ease(k / .5)) + 8 * math.sin(t * 6), tilt=-10, face=-1, talk=e)
+    return (W * .52, FL - 480)
+@sc("ask")
+def _(c, t, k, e):
+    person(c, W * .3, FL, 540, "man", t, arm_r=70 + 20 * math.sin(t * 5), tilt=-12, talk=e)
+    person(c, W * .68, FL, 340, "boy", t, arm_r=lerp(0, 150, ease((k - .6) / .3)), hop=abs(math.sin(k * 6)) * 14 * ease((k - .6) / .3), face=-1)
+    for i in range(3):
+        d = ease((k - i * .22) / .4)
+        if d > 0: text_c(c, PLEX, "؟", 96 + 22 * i, W * .3 + 70 + i * 64, FL - 660 - 64 * i - 30 * d, GOLD_L, d, back(d), rot=-10 + 10 * i)
+    return (W * .5, FL - 640)
+@sc("alone")
+def _(c, t, k, e):
+    person(c, lerp(W * .32, -230, ease((k - .2) / 1.8)), FL, 540, "man", t, walk=t * 1.8 if .2 < k < 2 else 0, face=-1)
+    person(c, lerp(W * .72, W + 230, ease((k - .4) / 1.8)), FL, 505, "woman", t, walk=t * 1.8 if .4 < k < 2.2 else 0)
+    person(c, W * .5, FL, 340, "boy", t, tilt=lerp(0, 14, ease(k / 1.5)), arm_r=30, lean=lerp(0, 4, ease(k / 1.5)))
+    c.drawPaint(paint(0xFF000000, .28 * ease(k / 2)))
+    radial(c, W * .5, FL - 200, 300, 0xFFF3D58A, .15)
+    return (W * .5, FL - 440)
+@sc("food")
+def _(c, t, k, e):
+    table_food(c, W * .5, FL - 120, 470, t)
+    person(c, W * .19, FL, 540, "man", t, arm_r=lerp(10, 82, ease(k / .5)) - 10 * math.sin(t * 5), talk=e)
+    person(c, W * .83, FL, 505, "woman", t, arm_r=70, face=-1)
+    person(c, W * .5, FL + 45, 310, "boy", t, arm_r=60 + 26 * math.sin(t * 7))
+    return (W * .5, FL - 430)
+@sc("heart")
+def _(c, t, k, e):
+    person(c, W * .38, FL, 540, "man", t, arm_r=lerp(0, 76, ease(k / .5)), tilt=10)
+    person(c, W * .56, FL, 340, "boy", t, arm_l=20, tilt=-8, face=-1)
+    d = back(k / .6); beat = .5 + .5 * math.sin(t * 9) * (.5 + e)
+    hx, hy = W * .56, FL - 230 - 290 * ease(k / 1)
+    hs = 70 + 160 * d + 18 * beat
+    radial(c, hx, hy, hs * 2.4, 0xFFF3D58A, .45)
+    c.drawPath(heart_shape(hx, hy, hs), blurp(GOLD_L, 30, .6))
+    c.drawPath(heart_shape(hx, hy, hs), skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeLinear([(hx, hy - hs), (hx, hy + hs * .4)], [0xFFF6DE97, GOLD, GOLD_D], [0, .5, 1])))
+    c.drawPath(heart_shape(hx, hy, hs), stroke(0xFFFFF1C4, 5, .9))
+    for i in range(10):
+        a = i * math.pi / 5 + t * .8; r0 = hs * 1.0; r1 = r0 + 46 + 24 * beat
+        c.drawLine(hx + r0 * math.cos(a), hy + r0 * math.sin(a) * .9, hx + r1 * math.cos(a), hy + r1 * math.sin(a) * .9, stroke(GOLD_L, 6, .7 * ease(k / .6)))
+    return (hx, hy - hs)
+@sc("road", "out")
+def _(c, t, k, e):
+    for i in range(16):
+        yy = 520 + (i * 97) % 720; xx = W - ((t * 950 + i * 230) % (W + 420))
+        c.drawLine(xx, yy, xx + 170, yy - 12, stroke(WHITE, 4, .22))
+    person(c, W * .42, 1260, 540, "man", t, walk=t * 1.2, arm_r=45, tilt=-10, lean=-6)
+    person(c, W * .62, 1260, 340, "boy", t, walk=t * 1.5, arm_l=55, tilt=-10, lean=-6)
+    return (W * .72, 700)
+
+def draw_scene(c, name, t, k, e, cam, scroll):
+    f, kind = SCENES.get(name, SCENES["kids"])
+    if kind == "out": outside(c, t, cam, scroll)
+    else: room(c, t, cam)
+    c.save(); c.translate(-cam * .8, 0)
+    focus = f(c, t, k, e)
+    c.restore()
+    if kind == "out": outside_front(c, t, cam, scroll)
+    else: room_front(c, t, cam)
+    return (focus[0] - cam * .8, focus[1])
+
+# ═════════ البيانات ═════════
+VOICE = story["voice"]; mn = story["main"]; LEAD = 150
+MAIN_LEN = mn["toMs"] - mn["fromMs"]; END = LEAD + MAIN_LEN + 350
+def wide(ms): return mn["fromMs"] + ms - LEAD
+pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", VOICE, "-ac", "1", "-ar", "8000", "-f", "f32le", "-"], capture_output=True, check=True).stdout
+a = np.frombuffer(pcm, np.float32); hop = 80
+rms = np.sqrt(np.convolve(a * a, np.ones(hop) / hop, "same"))[::hop]; rms = np.clip(rms / (np.percentile(rms, 98) + 1e-6), 0, 1)
+def env(ms): i = int(wide(ms) / 10); return float(rms[i]) if 0 <= i < len(rms) and LEAD <= ms <= LEAD + MAIN_LEN else 0.
+
+CLEAN = lambda x: x.replace("…", "").replace(".", "").replace("«", "").replace("»", "").replace("!", "")
+words = []
+for w in story["words"]:
+    if mn["fromMs"] - 100 <= w["t"] <= mn["toMs"]:
+        words.append({"w": CLEAN(w["w"]), "t": w["t"], "end": w["w"].endswith((".", "؟", "!"))})
+chunks, cur = [], []
+for i, w in enumerate(words):
+    cur.append(i)
+    if len(cur) >= 3 or w["end"] or w["w"].endswith(("،", "؟")) or i == len(words) - 1: chunks.append(cur); cur = []
+scenes = sorted(story["scenes"], key=lambda s: s["fromMs"])
+for s in scenes: s["at"] = max(0, LEAD + s["fromMs"] - mn["fromMs"])
+keys = story.get("keywords", [])
+for kw in keys: kw["at"] = LEAD + kw["fromMs"] - mn["fromMs"]
+
+QR = qrcode.QRCode(border=1, error_correction=qrcode.constants.ERROR_CORRECT_M); QR.add_data(story["qr"]); QR.make(); QM = QR.get_matrix()
+def _qr(c):
+    c.clear(WHITE); n = len(QM); cell = 120 / n
+    for yy, row in enumerate(QM):
+        for xx, v in enumerate(row):
+            if v: c.drawRect(skia.Rect.MakeXYWH(6 + xx * cell, 6 + yy * cell, cell + .5, cell + .5), paint(DARK))
+QIMG = surf_img(132, 132, _qr)
+def _strip(c):
+    c.drawRect(skia.Rect.MakeLTRB(0, 0, W, 168), skia.Paint(Shader=skia.GradientShader.MakeLinear([(0, 0), (0, 168)], [0xE6052A20, 0xF2031A13], [0, 1])))
+    c.drawLine(0, 1, W, 1, stroke(GOLD, 2.5, .85))
+    c.drawRRect(skia.RRect.MakeRectXY(skia.Rect.MakeXYWH(36, 18, 136, 136), 14, 14), paint(WHITE))
+    c.drawImageRect(QIMG, skia.Rect.MakeXYWH(38, 20, 132, 132))
+    b, w = PLEX6.blob(story["strip1"], 34); c.drawTextBlob(b, W - 44 - w, 58, paint(WHITE, .95))
+    b, w = PLEX6.blob(story["strip2"], 28); c.drawTextBlob(b, W - 44 - w, 98, paint(GOLD_L, .92))
+    b, w = LATIN.blob(story["qr"].replace("https://", ""), 26); c.drawTextBlob(b, W - 44 - w, 138, paint(WHITE, .6))
+    b, w = AMIRI.blob("دُعاة إلى الخير", 42); c.drawTextBlob(b, 336 - w / 2, 102, paint(GOLD_L))
+STRIP = surf_img(W, 168, _strip)
+random.seed(7); DUST = [(random.random() * W, random.random() * H, .4 + random.random(), random.random() * 6.28) for _ in range(46)]
+SPARK = {}   # شرارات الكلمات المفتاحية
+
+# ═════════ الإطار ═════════
+SW = 560
+def frame(c, ms):
+    t = ms / 1000; e = env(ms)
+    ci = 0
+    for i, s in enumerate(scenes):
+        if ms >= s["at"]: ci = i
+    s = scenes[ci]; k = (ms - s["at"]) / 1000
+    nxt = scenes[ci + 1]["at"] if ci + 1 < len(scenes) else END
+    dur = max(.5, (nxt - s["at"]) / 1000)
+    dirx = (-1) ** ci
+    cam = dirx * 70 * (inout(k / dur) - .5)           # حركة كاميرا ناعمة طول المشهد
+    zoom = 1.03 + .06 * inout(k / dur) + .01 * e
+    scroll = k * 240
+    c.save(); c.translate(W / 2, H * .56); c.scale(zoom, zoom); c.translate(-W / 2, -H * .56)
+    focus = draw_scene(c, s["scene"], t, k, e, cam, scroll)
+    c.restore()
+    fx, fy = W / 2 + (focus[0] - W / 2) * zoom, H * .56 + (focus[1] - H * .56) * zoom
+    if ci > 0 and ms - s["at"] < SW:                   # انتقال بالمعيّن المسطح
+        p = (ms - s["at"]) / SW
+        prev = scenes[ci - 1]; pk = (ms - prev["at"]) / 1000
+        ms_ = 2700 * inout(p) + 1
+        clip = skia.Path(); clip.moveTo(fx, fy - ms_); clip.lineTo(fx + ms_ * .66, fy); clip.lineTo(fx, fy + ms_); clip.lineTo(fx - ms_ * .66, fy); clip.close()
+        c.save(); c.clipPath(clip, skia.ClipOp.kDifference, True)
+        pdir = (-1) ** (ci - 1); pdur = max(.5, (s["at"] - prev["at"]) / 1000)
+        c.save(); c.translate(W / 2, H * .56); c.scale(1.09 + .03 * p, 1.09 + .03 * p); c.translate(-W / 2, -H * .56)
+        draw_scene(c, prev["scene"], t, pk, e, pdir * 70 * (inout(pk / pdur) - .5), pk * 240); c.restore()
+        c.drawPaint(paint(0xFF000000, .25 * p))
+        c.restore()
+        gp_ = stroke(GOLD_L, 26 * (1 - p) + 4, .8 * (1 - p)); gp_.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, 12)); c.drawPath(clip, gp_); c.drawPath(clip, stroke(0xFFFFF1C4, 8 * (1 - p) + 2, 1 - p))
+        diamond2d(c, fx, fy, 64 * (1 - p) + 22, p * 5, 1 - p)
+    for (dx, dy, sp, ph) in DUST:                      # غبار ذهبي في الضوء
+        y = (dy - t * 38 * sp) % H; x = dx + math.sin(t + ph) * 22
+        c.drawCircle(x, y, 2.3 * sp, paint(GOLD_L, .22 + .2 * math.sin(t * 2 + ph)))
+    c.drawImage(VIGN, 0, 0)
+    # الكلمات المفتاحية: تنزل بقوة مع بريق وشرارات
+    for n_, kw in enumerate(keys):
+        d = (ms - kw["at"]) / 1000; du = kw.get("dur", 1.6)
+        if 0 <= d < du:
+            inn = back(d / .26, 2.2); out = 1 - ease((d - du + .3) / .3)
+            shake = math.sin(d * 70) * 6 * (1 - ease(d / .3))
+            size = kw.get("size", 150); y = kw.get("y", 560)
+            b, w = AMIRI.blob(kw["text"], size)
+            c.save(); c.translate(W / 2 + shake, y); c.rotate(kw.get("rot", -3)); c.scale(inn * (1 + .02 * math.sin(d * 10)), inn * (1 + .02 * math.sin(d * 10)))
+            c.drawTextBlob(b, -w / 2, 10, blurp(0xFF000000, 18, .7 * out))
+            c.drawTextBlob(b, -w / 2, 0, blurp(GOLD_L, 26, .55 * out))
+            c.drawTextBlob(b, -w / 2, 0, paint(DARK, out, Style=skia.Paint.kStroke_Style, StrokeWidth=10, StrokeJoin=skia.Paint.kRound_Join))
+            gp = skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeLinear([(0, -size * .8), (0, size * .15)], [0xFFFFF1C4, 0xFFF3D58A, GOLD], [0, .5, 1])); gp.setAlphaf(out)
+            c.drawTextBlob(b, -w / 2, 0, gp)
+            sweep = (d / .7) % 2.5                       # لمعة تمر على الكلمة
+            if sweep < 1:
+                c.save(); c.clipRect(skia.Rect.MakeLTRB(-w / 2, -size, w / 2, size * .3))
+                sx = -w / 2 + sweep * w * 1.4 - w * .2
+                lp = skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeLinear([(sx - 60, 0), (sx + 60, 0)], [0x00FFFFFF, 0xAAFFFFFF, 0x00FFFFFF])); lp.setAlphaf(out)
+                c.drawTextBlob(b, -w / 2, 0, lp); c.restore()
+            c.restore()
+            random.seed(n_ * 31)
+            for j in range(18):
+                ang = random.random() * 6.28; sp = 300 + random.random() * 500; life = cl(d / .9)
+                px, py = W / 2 + math.cos(ang) * sp * ease(life), y - size * .3 + math.sin(ang) * sp * .6 * ease(life) + 200 * life * life
+                c.drawCircle(px, py, 5 * (1 - life) + 1, paint(GOLD_L, (1 - life) * out))
+    # الكلام كلمة بكلمة
+    tw = wide(ms); cj = -1
+    for n_, ch in enumerate(chunks):
+        if words[ch[0]]["t"] - 120 <= tw: cj = n_
+    if cj >= 0 and tw <= words[chunks[cj][-1]]["t"] + 1500 and ms <= LEAD + MAIN_LEN + 200:
+        ch = chunks[cj]; size = 76; gap = 22
+        blobs = [PLEX.blob(words[i]["w"], size) for i in ch]
+        total = sum(bw for _, bw in blobs) + gap * (len(ch) - 1)
+        x = W / 2 + total / 2; y = 1640
+        ca = ease((tw - words[ch[0]]["t"] + 120) / 160)
+        pad = skia.RRect.MakeRectXY(skia.Rect.MakeLTRB(W / 2 - total / 2 - 36, y - 82, W / 2 + total / 2 + 36, y + 32), 28, 28)
+        c.drawRRect(pad, blurp(0xFF000000, 16, .35 * ca))
+        c.drawRRect(pad, paint(0xFF031A13, .62 * ca)); c.drawRRect(pad, stroke(GOLD, 1.5, .5 * ca))
+        for i, (bb, bw) in zip(ch, blobs):
+            x -= bw; wt = words[i]["t"]; said = tw >= wt; nxtw = words[i + 1]["t"] if i + 1 < len(words) else 1e12
+            cur_ = said and tw < nxtw
+            col = GOLD_L if cur_ else WHITE
+            al = (1 if said else .38) * ca
+            rise = 18 * (1 - ease5((tw - wt) / 200)) if said else 0
+            pop = 1 + .16 * (1 - ease5((tw - wt) / 200)) if said else 1
+            c.save(); c.translate(x + bw / 2, y - rise); c.scale(pop, pop)
+            if cur_: c.drawTextBlob(bb, -bw / 2, 0, blurp(GOLD_L, 12, .55 * al))
+            c.drawTextBlob(bb, -bw / 2, 0, paint(col, al))
+            if cur_: c.drawRRect(skia.RRect.MakeRectXY(skia.Rect.MakeLTRB(-bw / 2, 14, -bw / 2 + bw * ease5((tw - wt) / 250), 20), 3, 3), paint(GOLD_L, al))
+            c.restore(); x -= gap
+    c.drawImage(STRIP, 0, H - 168)
+    c.drawImageRect(GRAIN[int(ms / 1000 * 24) % len(GRAIN)], skia.Rect.MakeWH(W, H))
+
+# ═════════ الصوت: مؤثرات خفيفة جدًا تحت صوت الشيخ ═════════
+SR = 48000
+def sfx_track():
+    n = int(END / 1000 * SR); out = np.zeros(n, np.float32); r = np.random.default_rng(3)
+    def put(at_ms, sig):
+        i = int(at_ms / 1000 * SR); j = min(n, i + len(sig))
+        if i < n: out[i:j] += sig[: j - i]
+    def whoosh(d=.5):
+        m = int(d * SR); x = r.standard_normal(m).astype(np.float32)
+        spec = np.fft.rfft(x); f = np.fft.rfftfreq(m, 1 / SR)
+        y = np.zeros(m, np.float32); seg = 8
+        for q in range(seg):     # مرشح يصعد مع الوقت
+            lo, hi = q * m // seg, (q + 1) * m // seg; fc = 300 * (8 ** (q / seg))
+            band = np.fft.irfft(spec * np.exp(-((f - fc) / (fc * .6)) ** 2), m).astype(np.float32)
+            y[lo:hi] = band[lo:hi]
+        envl = np.sin(np.linspace(0, np.pi, m)) ** 2
+        return (y / (np.abs(y).max() + 1e-6) * envl * .35).astype(np.float32)
+    def thump():
+        m = int(.6 * SR); tt = np.arange(m) / SR
+        return (np.sin(2 * np.pi * (70 - 30 * tt) * tt) * np.exp(-tt * 9) * .5 + np.sin(2 * np.pi * 2400 * tt) * np.exp(-tt * 30) * .08).astype(np.float32)
+    def shimmer():
+        m = int(1.2 * SR); tt = np.arange(m) / SR
+        s = sum(np.sin(2 * np.pi * f0 * tt) * np.exp(-tt * (3 + i)) for i, f0 in enumerate((1760, 2637, 3520)))
+        return (s * .06 * np.minimum(1, tt * 40)).astype(np.float32)
+    for sc_ in scenes[1:]: put(sc_["at"] - 120, whoosh())
+    for kw in keys: put(kw["at"], thump()); put(kw["at"] + 30, shimmer())
+    path = f"{OUT}/sfx.wav"
+    with wave.open(path, "wb") as wf:
+        wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(SR)
+        wf.writeframes((np.clip(out, -1, 1) * 32767).astype(np.int16).tobytes())
+    return path
+
+# ═════════ الإخراج ═════════
+if os.environ.get("STILLS"):          # صور ثابتة للفحص فقط
+    sf = skia.Surface(W, H)
+    for ms in [float(x) for x in os.environ["STILLS"].split(",")]:
+        sf.getCanvas().clear(0xFF000000); frame(sf.getCanvas(), ms); sf.makeImageSnapshot().save(f"{OUT}/still_{int(ms)}.png", skia.kPNG)
+    sys.exit(0)
+N = int(END / 1000 * FPS); t0 = time.time()
+enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+                        "-c:v", "libx264", "-preset", os.environ.get("X264_PRESET", "medium"), "-crf", "17", "-pix_fmt", "yuv420p",
+                        "-profile:v", "high", "-movflags", "+faststart", f"{OUT}/video_only.mp4"], stdin=subprocess.PIPE)
+surf = skia.Surface(W, H); cv = surf.getCanvas()
+cover_at = int(story.get("coverMs", 1500) / 1000 * FPS)
+for f in range(N):
+    ms = f * 1000 / FPS; cv.clear(0xFF000000); frame(cv, ms)
+    img = surf.makeImageSnapshot(); enc.stdin.write(img.tobytes())
+    if f == cover_at: img.save(f"{OUT}/cover.jpg", skia.kJPEG, 92)
+enc.stdin.close(); enc.wait(); t1 = time.time()
+sfx = sfx_track()
+ms_, me = mn["fromMs"] / 1000, mn["toMs"] / 1000
+fc = (f"[1:a]atrim={ms_}:{me},asetpts=PTS-STARTPTS,afade=t=in:d=0.04,afade=t=out:st={me-ms_-0.25}:d=0.25,adelay={LEAD}|{LEAD},apad=whole_dur={END/1000},aresample=48000,asplit=2[v][vk];"
+      f"[2:a]volume=0.55[fx];[fx][vk]sidechaincompress=threshold=0.02:ratio=8:attack=15:release=350[fxd];"
+      f"[v][fxd]amix=inputs=2:normalize=0:duration=first,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000[a]")
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", f"{OUT}/video_only.mp4", "-i", VOICE, "-i", sfx, "-filter_complex", fc, "-map", "0:v", "-map", "[a]",
+                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", f"{OUT}/video.mp4"], check=True)
+for f in ("video_only.mp4", "sfx.wav"): os.remove(f"{OUT}/{f}")
+print(json.dumps({"frames": N, "seconds": round(END / 1000, 1), "render_s": round(t1 - t0, 1), "total_s": round(time.time() - t0, 1)}))
