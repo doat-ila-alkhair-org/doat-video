@@ -92,7 +92,7 @@ jobs:
       - name: الموقع يأخذه ويرسله إلى الشيخ
         id: ingest
         run: |
-          code=$(curl -s -o /tmp/r.json -w '%{http_code}' -X POST "$SITE/api/videos/ingest" -H 'content-type: application/json' -d "{\"requestId\":\"$RID\"}")
+          code=$(curl -s -o /tmp/r.json -w '%{http_code}' -X POST "$SITE/api/videos/ingest" -H 'content-type: application/json' -H 'x-doat: 1' -d "{\"requestId\":\"$RID\"}")
           echo "الموقع: $code $(head -c 300 /tmp/r.json)"
           [ "$code" = 200 ]
       - name: حذف الإصدار المؤقت
