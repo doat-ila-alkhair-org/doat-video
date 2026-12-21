@@ -4,6 +4,13 @@
 name: video
 on:
   workflow_dispatch:
+    inputs:
+      contentId:
+        description: 'معرّف الدرس العام (فارغ = ملف التجربة)'
+        required: false
+      itemId:
+        description: 'معرّف الفائدة'
+        required: false
   repository_dispatch:
     types: [doat-lesson-public]
 permissions:
@@ -36,23 +43,27 @@ jobs:
           echo "70775e251eee44c0f2451a1e833326cf8bcbbe304d3e7cd12851e6fce72ef7da  $f" | sha256sum -c -
           chmod +x "$f"
           echo "DOAT_DEEP_FILTER=$f" >> "$GITHUB_ENV"
-      - name: الإطلاق الآلي من الموقع (يُفعَّل بعد موافقة سامي)
-        if: github.event_name == 'repository_dispatch'
+      - name: Whisper (توقيت الكلمات)
+        run: pip install -q --disable-pip-version-check faster-whisper
+      - name: القصة آليًا من الموقع (الفائدة، كلام الشيخ، المشاهد)
+        id: auto
+        env:
+          CID: ${{ github.event.client_payload.contentId || inputs.contentId }}
+          IID: ${{ github.event.client_payload.itemId || inputs.itemId }}
         run: |
-          echo "وصلت إشارة درس عام. بناء ملف القصة آليًا من تفريغ الموقع لم يُفعَّل بعد؛ لا شيء يُصنع."
-          exit 0
-      - name: صوت الشيخ من Hugging Face (عام)
-        if: github.event_name != 'repository_dispatch'
-        run: python3 fetch_audio.py story/trial-tarbiya.json work
+          if [ -n "$CID" ] && [ -n "$IID" ]; then
+            python3 build_story.py "$CID" "$IID" work && echo "story=work/story.json" >> "$GITHUB_OUTPUT"
+          else
+            python3 fetch_audio.py story/trial-tarbiya.json work && echo "story=story/trial-tarbiya.json" >> "$GITHUB_OUTPUT"
+          fi
       - name: الرسم (1080×1920، 60 صورة في الثانية)
-        if: github.event_name != 'repository_dispatch'
-        run: python3 render.py story/trial-tarbiya.json work/out
+        run: python3 render.py ${{ steps.auto.outputs.story }} work/out && cp ${{ steps.auto.outputs.story }} work/out/story.json
       - name: الفيديو ملف مؤقت ليوم واحد (لا ينشر في أي مكان)
-        if: github.event_name != 'repository_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: video-${{ github.run_id }}
           path: |
             work/out/video.mp4
             work/out/cover.jpg
+            work/out/story.json
           retention-days: 1

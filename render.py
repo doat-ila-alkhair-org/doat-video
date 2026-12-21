@@ -63,6 +63,8 @@ PAL = {
     "man":   (0xFFFBF3E2, 0xFFD9C8A4, 0xFFB9A57E),
     "boy":   (0xFFF1E6CC, 0xFFD2C29E, 0xFFAF9D78),
     "woman": (0xFF6B4524, 0xFF4E3118, 0xFF372111),
+    "sheikh": (0xFFFFFDF7, 0xFFE9E1CF, 0xFFC9BC9E),
+    "student": (0xFFE6EEE9, 0xFFC4D3C9, 0xFF9DB2A4),
 }
 def person(c, x, y, h, kind, t, walk=0., arm_l=0., arm_r=0., tilt=0., hop=0., face=1, talk=0., lean=0.):
     s = h / 400.
@@ -110,11 +112,15 @@ def person(c, x, y, h, kind, t, walk=0., arm_l=0., arm_r=0., tilt=0., hop=0., fa
         c.drawArc(skia.Rect.MakeLTRB(-62, -62, 62, 62), 200, 70, False, stroke(GOLD_L, 4, .35))
     else:
         c.drawCircle(0, 0, 50, paint(SKIN)); c.drawCircle(10, 8, 44, paint(SKIN_D, .22))
-        if kind == "man":
+        if kind in ("man", "sheikh"):
             bd = skia.Path(); bd.moveTo(-36, 22); bd.cubicTo(-30, 60, 30, 60, 36, 22); bd.cubicTo(18, 36, -18, 36, -36, 22); bd.close()
-            c.drawPath(bd, paint(0xFF3B2A1C))
-        cap = skia.Path(); cap.addArc(skia.Rect.MakeLTRB(-53, -55, 53, 16), 180, 180); cap.close()
-        c.drawPath(cap, paint(WHITE)); c.drawLine(-50, -12, 50, -12, stroke(0xFFDCD2BE, 4))
+            c.drawPath(bd, paint(0xFF3B2A1C if kind == "man" else 0xFFEDE8DC))
+        if kind == "sheikh":   # عمامة
+            c.drawOval(skia.Rect.MakeLTRB(-60, -72, 60, -8), paint(WHITE)); c.drawOval(skia.Rect.MakeLTRB(-52, -60, 52, -18), paint(0xFFEFE9DC))
+            c.drawArc(skia.Rect.MakeLTRB(-60, -72, 60, -8), 200, 120, False, stroke(GOLD, 3, .6))
+        else:
+            cap = skia.Path(); cap.addArc(skia.Rect.MakeLTRB(-53, -55, 53, 16), 180, 180); cap.close()
+            c.drawPath(cap, paint(WHITE)); c.drawLine(-50, -12, 50, -12, stroke(0xFFDCD2BE, 4))
         c.drawArc(skia.Rect.MakeLTRB(-50, -50, 50, 50), 300, 60, False, stroke(GOLD_L, 4, .4))
     c.restore(); c.restore()
     return x + hand[0] * s * face, y + (hand[1] - bounce) * s
@@ -389,19 +395,122 @@ def _(c, t, k, e):
     person(c, W * .62, 1260, 340, "boy", t, walk=t * 1.5, arm_l=55, tilt=-10, lean=-6)
     return (W * .72, 700)
 
+
+def mosque_big(c, x, y, w, t, glow_a=.6):
+    c.save(); c.translate(x, y)
+    radial(c, 0, -w * .45, w * 1.1, 0xFFF3D58A, .25 * glow_a)
+    body = paint(0xFFF4ECDC); shade = paint(0xFFD9CDB4)
+    c.drawRect(skia.Rect.MakeLTRB(-w * .42, -w * .34, w * .42, 0), body)
+    c.drawRect(skia.Rect.MakeLTRB(w * .08, -w * .34, w * .42, 0), shade)
+    dome = skia.Path(); dome.moveTo(-w * .26, -w * .34); dome.cubicTo(-w * .26, -w * .74, w * .26, -w * .74, w * .26, -w * .34); dome.close()
+    c.drawPath(dome, skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeLinear([(-w * .26, 0), (w * .26, 0)], [0xFF2E8A6A, 0xFF0F5A43], [0, 1])))
+    c.drawPath(dome, stroke(GOLD, 4, .9)); c.drawLine(0, -w * .64, 0, -w * .74, stroke(GOLD, 5)); c.drawCircle(0, -w * .77, 9, paint(GOLD_L))
+    for side in (-1, 1):
+        mx = side * w * .52
+        c.drawRect(skia.Rect.MakeLTRB(mx - w * .04, -w * .9, mx + w * .04, 0), body)
+        c.drawRect(skia.Rect.MakeLTRB(mx - w * .055, -w * .62, mx + w * .055, -w * .58), paint(GOLD))
+        cone = skia.Path(); cone.moveTo(mx - w * .045, -w * .9); cone.lineTo(mx, -w * 1.0); cone.lineTo(mx + w * .045, -w * .9); cone.close(); c.drawPath(cone, paint(0xFF0F5A43))
+    for k in range(-2, 3):
+        ax = k * w * .14; arch = skia.Path(); arch.moveTo(ax - w * .045, 0); arch.lineTo(ax - w * .045, -w * .14); arch.cubicTo(ax - w * .045, -w * .2, ax + w * .045, -w * .2, ax + w * .045, -w * .14); arch.lineTo(ax + w * .045, 0); arch.close()
+        c.drawPath(arch, paint(0xFFF8D98A if k == 0 else 0xFF6E5A3A, .95 if k == 0 else .6))
+    c.restore()
+
+def night_bg(c, t, cam):
+    c.drawPaint(skia.Paint(Shader=skia.GradientShader.MakeLinear([(0, 0), (0, H)], [0xFF050B1E, 0xFF0C1F3E, 0xFF14385A], [0, .6, 1])))
+    random.seed(21)
+    for k in range(120):
+        sx = (random.random() * SPAN - (SPAN - W) / 2 - cam * .2); sy = random.random() * 1300
+        c.drawCircle(sx, sy, .8 + random.random() * 2.2, paint(WHITE, .3 + .5 * (.5 + .5 * math.sin(t * (1 + random.random() * 3) + k))))
+    mx = W * .66 - cam * .25
+    glow(c, mx, 520, 230, 0xFFF8E7B0, .35)
+    moon = skia.Path(); moon.addCircle(mx, 520, 120); cut = skia.Path(); cut.addCircle(mx + 52, 488, 106)
+    c.drawPath(skia.Op(moon, cut, skia.PathOp.kDifference_PathOp), paint(0xFFF8E7B0))
+
+def bricks(c, x, y, cols, rows, k):
+    for r in range(rows):
+        for q in range(cols):
+            idx = r * cols + q; d = ease((k * 9 - idx * .35))
+            if d <= 0: continue
+            bx = x + q * 74 + (37 if r % 2 else 0); by = y - r * 40 - (1 - d) * 60
+            c.drawRRect(skia.RRect.MakeRectXY(skia.Rect.MakeXYWH(bx, by - 36, 70, 36), 5, 5), paint(0xFFD9B98A, d))
+            c.drawRRect(skia.RRect.MakeRectXY(skia.Rect.MakeXYWH(bx, by - 36, 70, 36), 5, 5), stroke(0xFF9C7A4A, 2, .7 * d))
+
+@sc("mosque_out", "out")
+def _(c, t, k, e):
+    mosque_big(c, W * .5, 1240, 560, t)
+    if not NOPEOPLE:
+        for i, (st, sz, kd, ex) in enumerate(((.0, 430, "man", .14), (.3, 280, "boy", .27), (.6, 410, "man", .86))):
+            x = lerp(-150 if ex < .5 else W + 150, W * ex, ease((k - st) / 2.4)); walking = k < st + 2.4
+            person(c, x, 1330 + i * 20, sz, kd, t, walk=t * 1.9 if walking else 0, arm_r=20 if walking else 55, face=1 if ex < .5 else -1, tilt=0 if walking else -10)
+    return (W * .5, 1240 - 560 * .8)
+@sc("build", "out")
+def _(c, t, k, e):
+    mosque_big(c, W * .72, 1230, 420, t, .3)
+    bricks(c, W * .08, 1250, 5, 6, k)
+    if not NOPEOPLE:
+        hx, hy = person(c, lerp(W * .9, W * .62, ease(k / 1.2)), 1300, 520, "man", t, walk=t * 1.8 if k < 1.2 else 0, arm_r=150 + 10 * math.sin(t * 4), face=-1)
+        c.drawRRect(skia.RRect.MakeRectXY(skia.Rect.MakeXYWH(hx - 35, hy - 40, 70, 36), 5, 5), paint(0xFFD9B98A))
+        person(c, W * .2, 1310, 330, "boy", t, arm_r=90 + 20 * math.sin(t * 6), hop=abs(math.sin(t * 5)) * 6)
+    return (W * .3, 1250 - 6 * 40 - 120)
+@sc("circle")
+def _(c, t, k, e):
+    if not NOPEOPLE:
+        person(c, W * .64, FL - 20, 560, "sheikh", t, arm_r=0, arm_l=0, talk=e, face=-1, tilt=-6)
+    book(c, W * .38, FL - 230, 230, t, flip=(k * .5) if k > .8 else 0)
+    if not NOPEOPLE:
+        for i, (x, sz) in enumerate(((.1, 330), (.22, 290), (.86, 290), (.96, 330))):
+            person(c, W * x, FL + 20, sz, "student", t + i, tilt=(-8 if x < .5 else 8) + 4 * math.sin(t * 2 + i), face=1 if x < .5 else -1,
+                   hop=abs(math.sin((k - i * .15) * 5)) * 10 * ease((k - .3 - i * .1) / .3) * (1 - ease((k - 1.2) / .3)))
+    return (W * .4, FL - 560)
+@sc("book")
+def _(c, t, k, e):
+    radial(c, W * .5, FL - 420, 620, 0xFFF3D58A, .35 + .15 * e)
+    for i in range(12):
+        a = -math.pi / 2 + (i - 5.5) * .12 + math.sin(t * .6) * .03
+        c.drawLine(W * .5, FL - 330, W * .5 + math.cos(a) * 900, FL - 330 + math.sin(a) * 900, stroke(GOLD_L, 8, .08 + .05 * math.sin(t * 2 + i)))
+    c.save(); c.translate(W * .5, FL - 150); c.scale(1.6 + .04 * ease(k / 2), 1.6 + .04 * ease(k / 2)); book(c, 0, 0, 260, t, flip=k * .6); c.restore()
+    return (W * .5, FL - 720)
+@sc("sky", "night")
+def _(c, t, k, e):
+    for i in range(6):
+        x = (i * 230 + t * 30) % (W + 300) - 150
+        c.drawOval(skia.Rect.MakeXYWH(x, 900 + (i % 3) * 60, 260, 50), blurp(0xFF2A4A6A, 20, .35))
+    mosque_big(c, W * .3, 1300, 420, t, .2)
+    if not NOPEOPLE:
+        person(c, W * .66, 1320, 480, "man", t, arm_r=120 + 8 * math.sin(t * 2), tilt=-14, face=-1)
+        person(c, W * .8, 1330, 320, "boy", t, arm_r=130, tilt=-16, face=-1)
+    return (W * .66, 560)
+@sc("heart_only")
+def _(c, t, k, e):
+    d = back(k / .6); beat = .5 + .5 * math.sin(t * 9) * (.5 + e)
+    hx, hy, hs = W * .5, FL - 520, 140 + 180 * d + 22 * beat
+    radial(c, hx, hy, hs * 2.6, 0xFFF3D58A, .45)
+    c.drawPath(heart_shape(hx, hy, hs), skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeLinear([(hx, hy - hs), (hx, hy + hs * .4)], [0xFFF6DE97, GOLD, GOLD_D], [0, .5, 1])))
+    c.drawPath(heart_shape(hx, hy, hs), stroke(0xFFFFF1C4, 5, .9))
+    return (hx, hy - hs)
+@sc("road_only", "out")
+def _(c, t, k, e):
+    mosque_big(c, W * .5, 1180, 360 + 120 * ease(k / 4), t)
+    for i in range(16):
+        yy = 520 + (i * 97) % 720; xx = W - ((t * 700 + i * 230) % (W + 420))
+        c.drawLine(xx, yy, xx + 150, yy - 10, stroke(WHITE, 3, .18))
+    return (W * .5, 760)
+
 def draw_scene(c, name, t, k, e, cam, scroll):
     f, kind = SCENES.get(name, SCENES["kids"])
     if kind == "out": outside(c, t, cam, scroll)
+    elif kind == "night": night_bg(c, t, cam)
     else: room(c, t, cam)
     c.save(); c.translate(-cam * .8, 0)
     focus = f(c, t, k, e)
     c.restore()
     if kind == "out": outside_front(c, t, cam, scroll)
-    else: room_front(c, t, cam)
+    elif kind == "room": room_front(c, t, cam)
     return (focus[0] - cam * .8, focus[1])
 
 # ═════════ البيانات ═════════
 VOICE = story["voice"]; mn = story["main"]; LEAD = 150
+NOPEOPLE = bool(story.get("noPeople"))   # كلام عن النبي ﷺ أو الصحابة: لا شخصيات أبدًا، مشاهد أشياء وأماكن فقط
 MAIN_LEN = mn["toMs"] - mn["fromMs"]; END = LEAD + MAIN_LEN + 350
 def wide(ms): return mn["fromMs"] + ms - LEAD
 pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", VOICE, "-ac", "1", "-ar", "8000", "-f", "f32le", "-"], capture_output=True, check=True).stdout
