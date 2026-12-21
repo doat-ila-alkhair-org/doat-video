@@ -13,12 +13,15 @@
   "order": [
    "gemini",
    "huggingface",
+   "local",
    "pollinations"
   ],
   "gemini_model": "gemini-2.5-flash-image",
   "hf_model": "black-forest-labs/FLUX.1-schnell",
   "width": 768,
-  "height": 1344
+  "height": 1344,
+  "local_model": "stabilityai/sd-turbo",
+  "local_steps": 3
  },
  "asr": {
   "engine": "faster-whisper",

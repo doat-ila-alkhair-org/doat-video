@@ -31,6 +31,8 @@ jobs:
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg libegl1 >/dev/null
           pip install -q --disable-pip-version-check skia-python uharfbuzz numpy faster-whisper opencv-python-headless==4.10.0.84
+          pip install -q --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q --disable-pip-version-check diffusers transformers accelerate
       - uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface

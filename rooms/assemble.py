@@ -172,10 +172,11 @@ def caption(c, i, ms):
         x -= wd + sp * k
 
 
+AR = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
 def strip(c, a=1.):
     y = H - 118
     c.drawRect(skia.Rect(W / 2 - 150, y - 26, W / 2 + 150, y - 23), paint(GOLD, .8 * a))
-    b, wd = PLEX6.blob(st["lesson"][:44], 34); c.drawTextBlob(b, W / 2 - wd / 2, y + 16, paint(CREAM, .92 * a))
+    b, wd = PLEX6.blob(re.sub(r"[.·:;]", "", st["lesson"]).translate(AR).strip()[:44], 34); c.drawTextBlob(b, W / 2 - wd / 2, y + 16, paint(CREAM, .92 * a))
     b, wd = PLEX6.blob(st["sheikh"][:40], 28); c.drawTextBlob(b, W / 2 - wd / 2, y + 58, paint(GOLD_L, .85 * a))
 
 

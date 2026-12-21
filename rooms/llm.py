@@ -88,7 +88,8 @@ def ask_json(system, user, tries=2):
                 return _json_from(text), who
             except Exception as e:
                 LOG.append(f"{fn.__name__}#{k}: {type(e).__name__} {str(e)[:160]}")
-                time.sleep(3)
+                if "لا " in str(e)[:4]: break
+                time.sleep(50 if "FREE_LIMIT" in str(e) else 3)
     return None, None
 
 
@@ -125,9 +126,28 @@ def _pollinations_image(prompt, w, h, seed=0):
         return r.read()
 
 
+_PIPE = None
+def _local_image(prompt, w, h, seed=0):
+    """نموذج صور مفتوح يخدم داخل GitHub نفسه (CPU)، بلا مفتاح ولا حد: لا يحبس النظام إن تقفلت خدمة."""
+    global _PIPE
+    import io, torch
+    from diffusers import AutoPipelineForText2Image
+    if _PIPE is None:
+        torch.set_num_threads(os.cpu_count() or 4)
+        _PIPE = AutoPipelineForText2Image.from_pretrained(CFG["image"].get("local_model", "stabilityai/sd-turbo"), torch_dtype=torch.float32)
+        _PIPE.set_progress_bar_config(disable=True)
+    lw, lh = 512, 896
+    g = torch.Generator().manual_seed(seed)
+    img = _PIPE(prompt=prompt[:300], num_inference_steps=CFG["image"].get("local_steps", 3), guidance_scale=0.0,
+                width=lw, height=lh, generator=g).images[0]
+    img = img.resize((w, h), 1)            # LANCZOS
+    b = io.BytesIO(); img.save(b, "JPEG", quality=93); return b.getvalue()
+
+
 def make_image(prompt, w=768, h=1344, seed=0):
     """يعيد (bytes، اسم المزوّد) أو (None، None)."""
-    table = {"gemini": _gemini_image, "huggingface": _hf_image, "pollinations": lambda p, a, b: _pollinations_image(p, a, b, seed)}
+    table = {"gemini": _gemini_image, "huggingface": _hf_image, "local": lambda p, a, b: _local_image(p, a, b, seed),
+             "pollinations": lambda p, a, b: _pollinations_image(p, a, b, seed)}
     for name in [n for n in CFG["image"]["order"] if n in table]:
         fn = table[name]
         for k in range(2):
@@ -137,6 +157,6 @@ def make_image(prompt, w=768, h=1344, seed=0):
                 raise RuntimeError("صورة صغيرة")
             except Exception as e:
                 LOG.append(f"image {name}#{k}: {type(e).__name__} {str(e)[:160]}")
-                if "لا " in str(e)[:4]: break
+                if "لا " in str(e)[:4] or name == "local" or "402" in str(e): break
                 time.sleep(4)
     return None, None
