@@ -518,7 +518,7 @@ a = np.frombuffer(pcm, np.float32); hop = 80
 rms = np.sqrt(np.convolve(a * a, np.ones(hop) / hop, "same"))[::hop]; rms = np.clip(rms / (np.percentile(rms, 98) + 1e-6), 0, 1)
 def env(ms): i = int(wide(ms) / 10); return float(rms[i]) if 0 <= i < len(rms) and LEAD <= ms <= LEAD + MAIN_LEN else 0.
 
-CLEAN = lambda x: x.replace("…", "").replace(".", "").replace("«", "").replace("»", "").replace("!", "")
+CLEAN = lambda x: x.replace("…", "").replace(".", "").replace("«", "").replace("»", "").replace("!", "").replace(":", "").replace("?", "؟").replace('"', "")
 words = []
 for w in story["words"]:
     if mn["fromMs"] - 100 <= w["t"] <= mn["toMs"]:
