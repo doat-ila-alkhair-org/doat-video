@@ -1,0 +1,96 @@
+"""غرفة ٣ — السيناريو: توقيت كل كلمة للجمل المختارة (Whisper على نافذتها فقط)، القص في أهدأ لحظة بين كلمتين،
+ثم الترتيب: خطاف ← قصة ← خاتمة، وصوت الشيخ وحده موصولًا بفواصل قصيرة.
+python3 rooms/script.py work   → work/story.json و work/voice.wav"""
+import json, os, subprocess, sys, wave
+import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from common import PART, PROPHET, align, cut_clean, envelope, norm, part_audio, quiet_near, sim, whisper_words
+from llm import CFG
+
+work = sys.argv[1]
+L = json.load(open(os.path.join(work, "lesson.json"))); CH = json.load(open(os.path.join(work, "choice.json")))
+segs = L["segments"]; V = CFG["video"]; SR = 48000
+os.makedirs(os.path.join(work, "sent"), exist_ok=True)
+
+
+def read_wav(p):
+    with wave.open(p) as w: return np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
+
+
+def find_span(aligned, quote):
+    T = [norm(x["w"]) for x in aligned]; Q = [norm(x) for x in quote if norm(x)]
+    best, at = 0, 0
+    for k in range(0, max(1, len(T) - len(Q) + 1)):
+        sc = sum(sim(a, b) for a, b in zip(Q, T[k:k + len(Q)])) / max(1, len(Q))
+        if sc > best: best, at = sc, k
+    return at, at + len(Q) - 1
+
+
+out = []
+for n, c in enumerate(CH["sentences"]):
+    ids = c["segIds"]; s0, s1 = segs[ids[0]]["s"], segs[ids[-1]]["e"]
+    part = s0 // PART + 1
+    if (s1 - 1) // PART + 1 != part: print("جملة على حدّين، تُرمى"); continue
+    mp3 = part_audio(L["contentId"], part, work)
+    w0 = max(0, s0 - (part - 1) * PART - 1500); w1 = s1 - (part - 1) * PART + 1500
+    win = os.path.join(work, "sent", f"w{n}.wav"); cut_clean(mp3, w0, w1, win)
+    asr = whisper_words(win)
+    text = " ".join(segs[i]["text"] for i in ids).split()
+    aligned, _ = align(text, asr)
+    if not aligned: print("لا توقيت، تُرمى:", " ".join(c["words"])[:50]); continue
+    a, b = find_span(aligned, c["words"])
+    span = aligned[a:b + 1]
+    # كم كلمة من الجملة سمعها Whisper فعلًا قرب مكانها (مطابقة الكلام للتفريغ)
+    heard = sum(1 for x in span if any(sim(norm(x["w"]), norm(y["w"])) >= .6 and abs(y["t"] - x["t"]) < 700 for y in asr))
+    env = envelope(win)
+    st = quiet_near(env, span[0]["t"] - 110, 260, 90)
+    en = quiet_near(env, span[-1]["e"] + 120, 90, 380)
+    if en - st < 1500: print("قصيرة جدًا، تُرمى"); continue
+    x = read_wav(win)[int(st * SR / 1000): int(en * SR / 1000)]
+    f = int(.012 * SR); x[:f] *= np.linspace(0, 1, f); x[-f:] *= np.linspace(1, 0, f)
+    words = [{"w": y["w"], "t": max(0, y["t"] - st), "e": max(0, y["e"] - st)} for y in span]
+    out.append({**{k: c[k] for k in ("role", "meaning", "metaphor", "prompt", "motion", "sfx")},
+                "audio": x, "words": words, "match": round(heard / max(1, len(span)), 3),
+                "absMs": [s0, s1], "noPeople": bool(PROPHET.search(" ".join(norm(y["w"]) for y in span)))})
+    print(f"  {c['role']:5} {round((en - st) / 1000, 1)}ث سُمع {heard}/{len(span)}")
+
+if len(out) < 2: sys.exit("السيناريو فشل: أقل من جملتين")
+rank = {"hook": 0, "story": 1, "close": 2}
+out.sort(key=lambda s: rank.get(s["role"], 1))          # ترتيب مستقر: داخل كل دور كما اختار النموذج
+gap = V["gapMs"]
+def total(ss): return sum(len(s["audio"]) for s in ss) / SR * 1000 + gap * (len(ss) - 1) + 600
+while total(out) > V["maxSec"] * 1000 and len(out) > 2:
+    k = max((i for i, s in enumerate(out) if s["role"] == "story"), default=len(out) - 2, key=lambda i: len(out[i]["audio"]))
+    out.pop(k)
+
+# ── الوصل ──
+LEAD = 300
+pieces = [np.zeros(int(LEAD * SR / 1000), np.float32)]; t = LEAD; sents = []
+for i, s in enumerate(out):
+    d = len(s["audio"]) / SR * 1000
+    sents.append({k: v for k, v in s.items() if k != "audio"} | {"startMs": round(t), "endMs": round(t + d),
+                  "words": [{"w": w["w"], "t": round(t + w["t"]), "e": round(t + w["e"])} for w in s["words"]]})
+    pieces.append(s["audio"]); t += d
+    if i < len(out) - 1: pieces.append(np.zeros(int(gap * SR / 1000), np.float32)); t += gap
+pieces.append(np.zeros(int(1.0 * SR), np.float32)); t += 1000
+y = np.concatenate(pieces); peak = float(np.max(np.abs(y))) or 1.
+y = np.clip(y * min(1.0, .89 / peak), -1, 1)
+voice = os.path.join(work, "voice.wav")
+with wave.open(voice, "wb") as w:
+    w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((y * 32767).astype(np.int16).tobytes())
+
+# الفائدة الأقرب للجمل (لربط الطلب في الموقع كما كان)
+item = L["itemId"]
+if item == "auto":
+    timed = [b for b in L["benefits"] if b.get("s") is not None]
+    ov = lambda b: sum(max(0, min(b["e"], s["absMs"][1]) - max(b["s"], s["absMs"][0])) for s in out)
+    item = max(timed, key=ov)["id"] if timed else (L["benefits"][0]["id"] if L["benefits"] else "auto")
+styles = sorted(os.listdir(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "styles")))
+styles = [x[:-5] for x in styles if x.endswith(".json")]
+style = os.environ.get("DOAT_STYLE") or styles[sum(map(ord, L["contentId"])) % len(styles)]
+hook = " ".join(w["w"] for w in sents[0]["words"])
+story = {"voice": voice, "durationMs": round(t), "sentences": sents, "style": style, "title": CH.get("title") or L["title"],
+         "lesson": L["title"], "sheikh": L["sheikh"], "contentId": L["contentId"], "itemId": item, "benefit": hook,
+         "provider": CH.get("provider"), "noPeople": any(s["noPeople"] for s in sents)}
+json.dump(story, open(os.path.join(work, "story.json"), "w"), ensure_ascii=False, indent=1)
+print("السيناريو:", len(sents), "جمل،", round(t / 1000, 1), "ث، أسلوب", style)

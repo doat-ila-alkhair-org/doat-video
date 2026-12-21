@@ -1,0 +1,9 @@
+{
+ "_note": "كل غرفة قابلة للتبديل من هنا: نموذج مجاني أحسن يدخل بتغيير سطر. لا مفاتيح هنا أبدًا (الأسرار في إعدادات GitHub). التبديل بعد المراجعة وموافقة سامي فقط.",
+ "text": {"order": ["gemini", "github", "pollinations"], "gemini_model": "gemini-flash-latest", "github_model": "openai/gpt-4.1-mini"},
+ "image": {"order": ["gemini", "huggingface", "pollinations"], "gemini_model": "gemini-2.5-flash-image", "hf_model": "black-forest-labs/FLUX.1-schnell", "width": 768, "height": 1344},
+ "asr": {"engine": "faster-whisper", "model": "medium"},
+ "motion": {"engine": "kenburns-parallax"},
+ "video": {"fps": 30, "maxMB": 17.5, "minSec": 15, "maxSec": 60, "gapMs": 380},
+ "choose": {"sentences": [4, 6], "wordsPerSentence": [6, 32], "maxWords": 150, "promptWords": {"gemini": 9000, "github": 2600, "pollinations": 2600}}
+}

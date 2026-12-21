@@ -1,0 +1,8 @@
+{"name": "lens-dive", "ar": "الغوص في النقطة",
+ "learnedFrom": "طريقة الفيلم الترويجي الذي أحبّه سامي (16 ديسمبر): النقطة الذهبية تفتح كعدسة على كل مشهد",
+ "pace": {"hookPunch": false, "minSceneMs": 2600},
+ "camera": {"hook": "push_in", "story": "drift", "close": "pull_out"},
+ "transition": "dot_iris",
+ "caption": {"y": 0.78, "font": "amiri", "size": 74, "mode": "karaoke", "maxWords": 5, "box": false},
+ "keyword": {"pop": false},
+ "grade": "warm", "particles": "gold_dust", "frame": "none"}

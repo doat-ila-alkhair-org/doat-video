@@ -1,0 +1,85 @@
+# عينة «فيديو المعنى» للمراجعة فقط: لا إصدار، لا موقع، لا Telegram، لا شيخ.
+# النتيجة مشفّرة بمفتاح المراجعة العام (samples/review-key.pub.pem) في فرع meaning-out، فلا يراها أحد قبل الموافقة.
+name: meaning-sample
+on:
+  push:
+    branches: [meaning]
+    paths: [samples/run.json]
+  workflow_dispatch:
+permissions:
+  contents: write
+  models: read
+concurrency:
+  group: meaning-sample
+  cancel-in-progress: true
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: .github/workflows/meaning-sample.yml
+      - name: الأدوات
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg libegl1 >/dev/null
+          pip install -q --disable-pip-version-check skia-python uharfbuzz numpy faster-whisper opencv-python-headless
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: whisper-medium-v1
+      - name: DeepFilterNet (تنظيف خفيف)
+        continue-on-error: true
+        run: |
+          f="$RUNNER_TEMP/deep-filter"
+          curl -fsSL --retry 3 -o "$f" https://github.com/Rikorose/DeepFilterNet/releases/download/v0.5.6/deep-filter-0.5.6-x86_64-unknown-linux-musl
+          echo "70775e251eee44c0f2451a1e833326cf8bcbbe304d3e7cd12851e6fce72ef7da  $f" | sha256sum -c -
+          chmod +x "$f"; echo "DOAT_DEEP_FILTER=$f" >> "$GITHUB_ENV"
+      - name: المفاتيح الموجودة (أسماء فقط)
+        run: |
+          if [ -n "$GEMINI_API_KEY" ]; then echo "Gemini: موجود"; else echo "Gemini: غير موجود"; fi
+          if [ -n "$HF_TOKEN" ]; then echo "HF: موجود"; else echo "HF: غير موجود"; fi
+      - name: الغرف الست
+        id: make
+        continue-on-error: true
+        run: |
+          CID=$(python3 -c "import json;print(json.load(open('samples/run.json'))['contentId'])")
+          IID=$(python3 -c "import json;print(json.load(open('samples/run.json')).get('itemId','auto'))")
+          export DOAT_STYLE=$(python3 -c "import json;print(json.load(open('samples/run.json')).get('style',''))")
+          ./make_meaning.sh "$CID" "$IID" work out 2>&1 | tee out-log.txt
+      - name: تشفير النتيجة ووضعها في meaning-out
+        if: always()
+        run: |
+          mkdir -p pack
+          cp -r out pack/ 2>/dev/null || true
+          for f in lesson.json choice.json story.json scenes.json; do cp "work/$f" pack/ 2>/dev/null || true; done
+          cp -r work/scenes pack/ 2>/dev/null || true
+          cp out-log.txt pack/ 2>/dev/null || true
+          tar czf pack.tgz pack
+          openssl rand -out k.bin 32
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in pack.tgz -out pack.enc -pass file:k.bin
+          openssl pkeyutl -encrypt -pubin -inkey samples/review-key.pub.pem -pkeyopt rsa_padding_mode:oaep -in k.bin -out k.enc
+          rm -f k.bin
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          d=$(mktemp -d); cp pack.enc k.enc "$d"/
+          python3 - "$d/status.txt" <<'PY2'
+          import json, os, sys
+          def j(p):
+              try: return json.load(open(p))
+              except Exception: return {}
+          ch, sc, rv = j("work/choice.json"), j("work/scenes.json"), j("out/review.json")
+          st = {"run": os.environ.get("GITHUB_RUN_ID"), "text": ch.get("provider"), "images": [m and m.get("provider") for m in sc.get("scenes", [])],
+                "review_ok": rv.get("ok"), "geminiKey": bool(os.environ.get("GEMINI_API_KEY")), "hfToken": bool(os.environ.get("HF_TOKEN")),
+                "providerLog": [l[:160] for l in (ch.get("log", []) + sc.get("log", []))][-12:]}
+          open(sys.argv[1], "w").write(json.dumps(st, ensure_ascii=False, indent=1))
+          PY2
+          cd "$d" && git init -q && git checkout -q -b meaning-out && git add . && git commit -q -m "عينة مشفرة (للمراجعة فقط) ${{ github.run_id }}"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git" meaning-out

@@ -1,0 +1,23 @@
+# غرفة المراقبة الأسبوعية: تقرير عن النماذج والأدوات المجانية الجديدة لكل غرفة. لا تبدّل شيئًا وحدها.
+name: watch
+on:
+  schedule:
+    - cron: '0 6 * * 5'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: التقرير
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 rooms/watch.py
+      - name: حفظ التقرير
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add watch/REPORT.md && git commit -q -m "تقرير المراقبة الأسبوعي [skip ci]" && git push -q || echo "لا جديد"

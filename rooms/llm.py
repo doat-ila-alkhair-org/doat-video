@@ -1,0 +1,128 @@
+"""مزوّدون مجانيون فقط، بالترتيب، وكل مفتاح من أسرار GitHub (متغيرات البيئة) لا من الكود.
+النص: Gemini (GEMINI_API_KEY) ← GitHub Models (GITHUB_TOKEN، مجاني) ← Pollinations (بلا مفتاح).
+الصور: Gemini (إن سمح المجاني) ← Hugging Face FLUX (HF_TOKEN) ← Pollinations FLUX (بلا مفتاح).
+إن فشل الكل يرجع None، والغرف عندها بديل مرسوم بالكود.  لا Claude هنا."""
+import base64, json, os, re, time, urllib.parse, urllib.request
+
+LOG = []
+CFG = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")))
+
+
+def _post(url, payload, headers, timeout=180):
+    h = {"content-type": "application/json", "user-agent": "doat-video"}; h.update(headers)
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=h, method="POST")
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read(), r.headers.get("content-type", "")
+
+
+def _json_from(text):
+    text = text.strip()
+    m = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
+    if m: text = m.group(1)
+    a, b = text.find("{"), text.rfind("}")
+    return json.loads(text[a:b + 1])
+
+
+def _gemini_text(system, user):
+    key = os.environ.get("GEMINI_API_KEY")
+    if not key: raise RuntimeError("لا مفتاح Gemini")
+    for model in [os.environ.get("GEMINI_MODEL", ""), CFG["text"].get("gemini_model", ""), "gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"]:
+        if not model: continue
+        try:
+            body, _ = _post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                            {"systemInstruction": {"parts": [{"text": system}]},
+                             "contents": [{"role": "user", "parts": [{"text": user}]}],
+                             "generationConfig": {"temperature": .7, "responseMimeType": "application/json"}},
+                            {"x-goog-api-key": key})
+            d = json.loads(body)
+            return "".join(p.get("text", "") for p in d["candidates"][0]["content"]["parts"]), f"gemini:{model}"
+        except Exception as e:
+            LOG.append(f"gemini {model}: {type(e).__name__} {str(e)[:120]}")
+    raise RuntimeError("Gemini لم يرد")
+
+
+def _github_text(system, user):
+    tok = os.environ.get("GITHUB_TOKEN")
+    if not tok: raise RuntimeError("لا GITHUB_TOKEN")
+    for model in [os.environ.get("GH_MODEL", ""), CFG["text"].get("github_model", ""), "openai/gpt-4.1-mini", "openai/gpt-4o-mini"]:
+        if not model: continue
+        try:
+            body, _ = _post("https://models.github.ai/inference/chat/completions",
+                            {"model": model, "temperature": .7, "response_format": {"type": "json_object"},
+                             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]},
+                            {"authorization": f"Bearer {tok}", "accept": "application/json"})
+            return json.loads(body)["choices"][0]["message"]["content"], f"github:{model}"
+        except Exception as e:
+            LOG.append(f"github {model}: {type(e).__name__} {str(e)[:120]}")
+    raise RuntimeError("GitHub Models لم يرد")
+
+
+def _pollinations_text(system, user):
+    body, _ = _post("https://text.pollinations.ai/openai",
+                    {"model": "openai", "temperature": .7, "response_format": {"type": "json_object"},
+                     "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}, {})
+    return json.loads(body)["choices"][0]["message"]["content"], "pollinations"
+
+
+def ask_json(system, user, tries=2):
+    """يعيد (dict، اسم المزوّد) أو (None، None)."""
+    table = {"gemini": _gemini_text, "github": _github_text, "pollinations": _pollinations_text}
+    for fn in [table[n] for n in CFG["text"]["order"] if n in table]:
+        for k in range(tries):
+            try:
+                text, who = fn(system, user)
+                return _json_from(text), who
+            except Exception as e:
+                LOG.append(f"{fn.__name__}#{k}: {type(e).__name__} {str(e)[:160]}")
+                time.sleep(3)
+    return None, None
+
+
+# ───────── الصور ─────────
+def _gemini_image(prompt, w, h):
+    key = os.environ.get("GEMINI_API_KEY")
+    if not key: raise RuntimeError("لا مفتاح Gemini")
+    model = os.environ.get("GEMINI_IMAGE_MODEL", CFG["image"].get("gemini_model", "gemini-2.5-flash-image"))
+    body, _ = _post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                    {"contents": [{"parts": [{"text": prompt + " Vertical 9:16 composition."}]}],
+                     "generationConfig": {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": "9:16"}}},
+                    {"x-goog-api-key": key}, timeout=240)
+    for p in json.loads(body)["candidates"][0]["content"]["parts"]:
+        if "inlineData" in p: return base64.b64decode(p["inlineData"]["data"])
+    raise RuntimeError("Gemini بلا صورة")
+
+
+def _hf_image(prompt, w, h):
+    tok = os.environ.get("HF_TOKEN")
+    if not tok: raise RuntimeError("لا HF_TOKEN")
+    body, ct = _post(f"https://router.huggingface.co/hf-inference/models/{CFG['image'].get('hf_model', 'black-forest-labs/FLUX.1-schnell')}",
+                     {"inputs": prompt, "parameters": {"width": w, "height": h, "num_inference_steps": 4}},
+                     {"authorization": f"Bearer {tok}", "accept": "image/jpeg"}, timeout=240)
+    if not ct.startswith("image/"): raise RuntimeError(f"HF: {body[:120]}")
+    return body
+
+
+def _pollinations_image(prompt, w, h, seed=0):
+    q = urllib.parse.quote(prompt[:900])
+    url = f"https://image.pollinations.ai/prompt/{q}?width={w}&height={h}&model=flux&nologo=true&safe=true&seed={seed}"
+    req = urllib.request.Request(url, headers={"user-agent": "doat-video"})
+    with urllib.request.urlopen(req, timeout=240) as r:
+        if not r.headers.get("content-type", "").startswith("image/"): raise RuntimeError("Pollinations بلا صورة")
+        return r.read()
+
+
+def make_image(prompt, w=768, h=1344, seed=0):
+    """يعيد (bytes، اسم المزوّد) أو (None، None)."""
+    table = {"gemini": _gemini_image, "huggingface": _hf_image, "pollinations": lambda p, a, b: _pollinations_image(p, a, b, seed)}
+    for name in [n for n in CFG["image"]["order"] if n in table]:
+        fn = table[name]
+        for k in range(2):
+            try:
+                data = fn(prompt, w, h)
+                if data and len(data) > 8000: return data, name
+                raise RuntimeError("صورة صغيرة")
+            except Exception as e:
+                LOG.append(f"image {name}#{k}: {type(e).__name__} {str(e)[:160]}")
+                if "لا " in str(e)[:4]: break
+                time.sleep(4)
+    return None, None

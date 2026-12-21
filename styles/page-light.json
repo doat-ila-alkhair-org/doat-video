@@ -1,0 +1,8 @@
+{"name": "page-light", "ar": "صفحة النور",
+ "learnedFrom": "طريقة شائعة في المقاطع التوضيحية الهادئة: إطار ورقي، انتقال بانزلاق الصفحة، كتابة وسط الصورة",
+ "pace": {"hookPunch": false, "minSceneMs": 3000},
+ "camera": {"hook": "rise", "story": "pan", "close": "push_in"},
+ "transition": "page_slide",
+ "caption": {"y": 0.70, "font": "amiri", "size": 70, "mode": "line_reveal", "maxWords": 6, "box": true},
+ "keyword": {"pop": false},
+ "grade": "soft", "particles": "light_motes", "frame": "arch"}

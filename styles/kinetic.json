@@ -1,0 +1,8 @@
+{"name": "kinetic", "ar": "الإيقاع الحي",
+ "learnedFrom": "طريقة المقاطع القصيرة الرائجة: افتتاح بضربة تقريب، ومضة ضوء بين المشاهد، الكلمة الحالية تكبر",
+ "pace": {"hookPunch": true, "minSceneMs": 2200},
+ "camera": {"hook": "punch_in", "story": "pan", "close": "pull_out"},
+ "transition": "light_sweep",
+ "caption": {"y": 0.62, "font": "plex", "size": 80, "mode": "word_pop", "maxWords": 3, "box": false},
+ "keyword": {"pop": true},
+ "grade": "contrast", "particles": "sparks", "frame": "none"}
