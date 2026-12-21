@@ -35,13 +35,22 @@ if st.get("noPeople") and lay.get("persons", 0) > 0:
 # 3) الصوت
 ck = st.get("check", {}); mn = st["main"]
 if ck:
-    if ck.get("asrEnd", 0) > mn["toMs"] - 120:          # آخر كلمة مقطوعة
-        fails.append("الصوت مقطوع في آخره")
-        fixes["toMs"] = int(min(ck.get("nextStart", mn["toMs"] + 600) - 40, ck["asrEnd"] + 350))
-    words = st.get("words", [])
-    inside = [w["t"] for w in words if mn["fromMs"] - 100 <= w["t"] <= mn["toMs"]]
-    if inside and inside[0] < mn["fromMs"] + 30:
-        fails.append("الصوت مقطوع في أوله"); fixes["fromMs"] = max(0, inside[0] - 220)
+    to, fr = mn["toMs"], mn["fromMs"]
+    # كلمة يقطعها آخر المقطع: إن كانت بعد جملتنا نقص قبلها، وإن كانت آخر كلمة لنا نمدّ بعدها
+    for t_, e_ in ck.get("tail", []):
+        if t_ < to - 40 and e_ > to - 60:
+            fails.append("الصوت مقطوع في آخره")
+            if t_ > ck.get("lastT", 0) + 250: fixes["toMs"] = int(t_ - 70)
+            else:
+                nxt = min([x for x, _ in ck.get("tail", []) if x > t_ + 50], default=e_ + 2000)
+                fixes["toMs"] = int(min(e_ + 320, nxt - 50))
+            break
+    # كلمة يقطعها أول المقطع
+    for t_, e_ in ck.get("head", []):
+        if t_ < fr - 20 and e_ > fr + 60:
+            fails.append("الصوت مقطوع في أوله")
+            fixes["fromMs"] = int(e_ + 40) if e_ < ck.get("firstT", fr) - 100 else int(max(0, t_ - 150))
+            break
     tot = ck.get("total", 0)
     if tot and ck.get("matched", tot) / tot < .6:
         fails.append(f"الكلام لا يطابق التفريغ ({ck.get('matched')}/{tot})"); fixes["fatal"] = True

@@ -10,6 +10,7 @@ try: history = json.load(open(hist_path))
 except FileNotFoundError: history = []
 st = json.load(open(story_path))
 st["style"] = pick(history, seed, bool(st.get("noPeople")))
+if st["style"]["backdrop"] == "pattern": st.setdefault("fix", {}).setdefault("crf", 21)   # الزخرفة كثيفة: ضغط أعلى قليلًا من البداية
 for attempt in range(3):
     json.dump(st, open(story_path, "w"), ensure_ascii=False, indent=1)
     print(f"— الرسم {attempt + 1}:", json.dumps(st["style"], ensure_ascii=False), json.dumps(st.get("fix", {})))
@@ -21,6 +22,14 @@ for attempt in range(3):
     if r.returncode == 0: print("سليم، يُرسل"); sys.exit(0)
     fx = rv["fixes"]
     if fx.get("fatal"): break
+    if set(fx) == {"crf"}:                     # الحجم وحده: يكفي إعادة الضغط، بلا رسم من جديد
+        v = os.path.join(out, "video.mp4"); tmp = os.path.join(out, "small.mp4")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", v, "-c:v", "libx264", "-preset", "slow", "-crf", str(fx["crf"]), "-maxrate", "4200k", "-bufsize", "8400k",
+                        "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", tmp], check=True)
+        os.replace(tmp, v)
+        if subprocess.run([sys.executable, "review.py", out, story_path, hist_path]).returncode == 0: print("سليم بعد الضغط، يُرسل"); sys.exit(0)
+        fx = json.load(open(os.path.join(out, "review.json")))["fixes"]
+        if fx.get("fatal") or set(fx) <= {"crf"}: break
     st.setdefault("fix", {})
     for k in ("textScale", "keyY", "crf"):
         if k in fx: st["fix"][k] = fx[k]

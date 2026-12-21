@@ -145,6 +145,9 @@ seq = words[a:b + 1]
 spoken = [x for x in asr if main["fromMs"] <= x["t"] < main["toMs"]]
 after = [x["t"] for x in asr if x["t"] >= main["toMs"]]
 check = {"asrEnd": max((x["e"] for x in spoken), default=main["toMs"]), "nextStart": min(after, default=main["toMs"] + 3000),
+         "lastT": seq[-1]["t"], "firstT": seq[0]["t"],
+         "tail": [[x["t"], x["e"]] for x in asr if seq[-1]["t"] - 3000 <= x["t"] <= main["toMs"] + 4000],
+         "head": [[x["t"], x["e"]] for x in asr if main["fromMs"] - 4000 <= x["t"] <= seq[0]["t"] + 1000],
          "matched": sum(1 for x in seq if x.get("m", True)), "total": len(seq), "asrWords": len(spoken)}
 
 # ── المشاهد من الكلمات ──
