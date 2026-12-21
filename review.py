@@ -34,23 +34,31 @@ if st.get("noPeople") and lay.get("persons", 0) > 0:
 
 # 3) الصوت
 ck = st.get("check", {}); mn = st["main"]
+# القص يُقاس على صوت الشيخ نفسه (Whisper غير دقيق في الحواف): إن كان الصوت عاليًا عند الحد فالكلمة مقطوعة،
+# والإصلاح ينقل الحد إلى أهدأ لحظة قريبة (بين كلمتين).
+import numpy as np
+pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", st["voice"], "-ac", "1", "-ar", "16000", "-f", "f32le", "-"], capture_output=True).stdout
+x = np.frombuffer(pcm, np.float32)
+if len(x):
+    fr_ = 160; env_ = np.sqrt(np.convolve(x * x, np.ones(fr_) / fr_, "same"))[::fr_]   # كل 10 ms
+    at = lambda ms: env_[max(0, min(len(env_) - 1, int(ms / 10)))]
+    win = env_[int(mn["fromMs"] / 10): int(mn["toMs"] / 10)]
+    speech = float(np.percentile(win, 75)) if len(win) else 0.; floor = float(np.percentile(win, 10)) if len(win) else 0.
+    def loud(a, b):                                   # نسبة من مستوى الكلام فوق ضجيج المكان
+        seg = env_[max(0, int(a / 10)): max(int(a / 10) + 1, int(b / 10))]
+        return (float(seg.mean()) - floor) / max(1e-6, speech - floor) if len(seg) else 0.
+    def quiet(a, b):
+        a, b = max(0, int(a / 10)), min(len(env_) - 1, int(b / 10))
+        if b <= a: return None
+        sm = np.convolve(env_[a:b + 1], np.ones(5) / 5, "same"); return int((a + int(np.argmin(sm))) * 10)
+    if speech > 0:
+        if loud(mn["toMs"] - 60, mn["toMs"]) > .5:
+            fails.append("الصوت مقطوع في آخره"); q = quiet(mn["toMs"] - 200, mn["toMs"] + 600)
+            if q: fixes["toMs"] = q + 60
+        if loud(mn["fromMs"], mn["fromMs"] + 60) > .5:
+            fails.append("الصوت مقطوع في أوله"); q = quiet(mn["fromMs"] - 600, mn["fromMs"] + 200)
+            if q is not None: fixes["fromMs"] = max(0, q - 40)
 if ck:
-    to, fr = mn["toMs"], mn["fromMs"]
-    # كلمة يقطعها آخر المقطع: إن كانت بعد جملتنا نقص قبلها، وإن كانت آخر كلمة لنا نمدّ بعدها
-    for t_, e_ in ck.get("tail", []):
-        if t_ < to - 40 and e_ > to - 60:
-            fails.append("الصوت مقطوع في آخره")
-            if t_ > ck.get("lastT", 0) + 250: fixes["toMs"] = int(t_ - 70)
-            else:
-                nxt = min([x for x, _ in ck.get("tail", []) if x > t_ + 50], default=e_ + 2000)
-                fixes["toMs"] = int(min(e_ + 320, nxt - 50))
-            break
-    # كلمة يقطعها أول المقطع
-    for t_, e_ in ck.get("head", []):
-        if t_ < fr - 20 and e_ > fr + 60:
-            fails.append("الصوت مقطوع في أوله")
-            fixes["fromMs"] = int(e_ + 40) if e_ < ck.get("firstT", fr) - 100 else int(max(0, t_ - 150))
-            break
     tot = ck.get("total", 0)
     if tot and ck.get("matched", tot) / tot < .6:
         fails.append(f"الكلام لا يطابق التفريغ ({ck.get('matched')}/{tot})"); fixes["fatal"] = True
