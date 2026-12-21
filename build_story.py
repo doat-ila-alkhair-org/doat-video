@@ -12,7 +12,7 @@ DATASET = "Samibenhamadi/doat-ila-alkhair-audio"
 PART = 6 * 3600 * 1000
 cid, item, work = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(work, exist_ok=True)
-if not re.fullmatch(r"[A-Za-z0-9_-]{6,40}", cid) or not re.fullmatch(r"[A-Za-z0-9_-]{6,40}", item):
+if not re.fullmatch(r"[A-Za-z0-9_-]{6,40}", cid) or not (item == "auto" or re.fullmatch(r"[A-Za-z0-9_-]{6,40}", item)):
     sys.exit("معرّف غير صالح")
 
 def get(url, binary=False):
@@ -26,6 +26,11 @@ c = m["content"]
 if c.get("visibility") != "public" or c.get("kind") == "council":
     sys.exit("هذا ليس درسًا عامًا في المسجد: لا فيديو")
 mat = m.get("material", {})
+if item == "auto":
+    # طلب آلي عند نشر الدرس: الفائدة التي يقولها الشيخ في نحو نصف دقيقة
+    timed = [b for b in mat.get("benefit", []) if b.get("startMs") is not None and b.get("endMs") is not None]
+    if not timed: sys.exit("لا فائدة بتوقيت في هذا الدرس")
+    item = min(timed, key=lambda b: abs((b["endMs"] - b["startMs"]) - 28000))["id"]
 ben = next((b for b in mat.get("benefit", []) if b.get("id") == item), None)
 if not ben or ben.get("startMs") is None or ben.get("endMs") is None:
     sys.exit("الفائدة غير موجودة أو بلا توقيت")
