@@ -40,7 +40,7 @@ def paint(color, alpha=1.0, **kw):
     p = skia.Paint(AntiAlias=True, Color=color, **kw); p.setAlphaf(cl(alpha) * ((color >> 24) & 255) / 255); return p
 def blurp(color, sigma, alpha):
     p = paint(color, alpha); p.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, sigma)); return p
-CLEAN = lambda x: re.sub(r"[.…«»\"!:;()\[\]0-9a-zA-Z]", "", x.replace("?", "؟").replace(",", "،")).strip() or x
+CLEAN = lambda x: digits(re.sub(r"[.…«»\"!:;()\[\]a-zA-Z]", "", x.replace("?", "؟").replace(",", "،")).strip() or x)
 
 
 # ═════════ المشاهد والزمن ═════════
@@ -92,7 +92,7 @@ def particles(c, ms):
         c.drawCircle(x, y, r * 2.4, blurp(GOLD_L, r * 1.6, a * .5)); c.drawCircle(x, y, r * .7, paint(GOLD_L, a))
 
 VIGN = skia.Paint(Shader=skia.GradientShader.MakeRadial((W / 2, H * .46), 1250, [0x00000000, 0x00000000, 0xB0000000], [0, .5, 1]))
-SHADE = skia.Paint(Shader=skia.GradientShader.MakeLinear([(0, H * .52), (0, H)], [0x00000000, 0xC0021C16]))
+SHADE = skia.Paint(Shader=skia.GradientShader.MakeLinear([(0, H * .45), (0, H)], [0x00000000, 0x99021C16, 0xE6021C16], [0, .45, 1]))
 
 def frame_arch(c):
     if STY.get("frame") != "arch": return
@@ -157,12 +157,13 @@ def caption(c, i, ms):
     if CAP.get("box"):
         c.drawRRect(skia.RRect.MakeRectXY(skia.Rect(W / 2 - tot / 2 - 40, y - size * 1.05, W / 2 + tot / 2 + 40, y + size * .55), 36, 36),
                     paint(0xFF021C16, .55 * a0))
+    c.drawOval(skia.Rect(W / 2 - tot / 2 - 120, y - size * 1.2, W / 2 + tot / 2 + 120, y + size * .7), blurp(0xFF000000, 60, .55 * a0))
     x = W / 2 + tot / 2                     # من اليمين لليسار
     for w, (blob, wd) in zip(g, blobs):
         wd *= k; cur = w["t"] <= ms < max(w["e"], w["t"] + 220); said = ms >= w["t"]
         if mode == "line_reveal" and not said: x -= wd + sp * k; continue
         col = GOLD_L if cur else (WHITE if said else CREAM)
-        a = a0 * (1 if said else (.32 if mode == "karaoke" else .0 if mode == "word_pop" else .32))
+        a = a0 * (1 if said else (.5 if mode == "karaoke" else .0 if mode == "word_pop" else .5))
         pop = 1 + (.16 if mode == "word_pop" else .06) * (1 - ease((ms - w["t"]) / 220)) * (1 if said else 0)
         lift = (1 - ease((ms - w["t"]) / 200)) * 16 if said else 0
         c.save(); c.translate(x - wd / 2, y - lift); c.scale(k * pop, k * pop); c.translate(-wd / k / 2, 0)
@@ -172,11 +173,16 @@ def caption(c, i, ms):
         x -= wd + sp * k
 
 
-AR = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
+def digits(t):
+    """أرقام عربية بلا أصفار في أولها، ومقلوبة داخل السطر لأن التشكيل هنا بلا اتجاه مختلط."""
+    t = t.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
+    t = re.sub(r"(?<!\d)0+(\d)", r"\1", t)
+    t = t.translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
+    return re.sub(r"[٠-٩]+", lambda m: m.group()[::-1], t)
 def strip(c, a=1.):
     y = H - 118
     c.drawRect(skia.Rect(W / 2 - 150, y - 26, W / 2 + 150, y - 23), paint(GOLD, .8 * a))
-    b, wd = PLEX6.blob(re.sub(r"[.·:;]", "", st["lesson"]).translate(AR).strip()[:44], 34); c.drawTextBlob(b, W / 2 - wd / 2, y + 16, paint(CREAM, .92 * a))
+    b, wd = PLEX6.blob(digits(re.sub(r"[.·:;]", "", st["lesson"])).strip()[:44], 34); c.drawTextBlob(b, W / 2 - wd / 2, y + 16, paint(CREAM, .92 * a))
     b, wd = PLEX6.blob(st["sheikh"][:40], 28); c.drawTextBlob(b, W / 2 - wd / 2, y + 58, paint(GOLD_L, .85 * a))
 
 
