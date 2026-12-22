@@ -43,7 +43,7 @@ def a_walk_to(ch, u, sc, b, t):
     ph = abs(x1 - x0) * e / (90 * ch.scale) * math.pi
     ch.p = lerp_pose(walk_pose(ph), STAND, seg(u, .88, 1.)) if abs(x1 - x0) > 4 else pose()
 
-SITP = dict(hp_f=2.2, kn_f=2.25, hp_b=2.0, kn_b=2.1, lean=.05)        # جلوس على الأرض، الركبتان مرفوعتان
+SITP = dict(hp_f=1.62, kn_f=2.95, hp_b=1.55, kn_b=2.95, lean=.04)     # جلسة على الركبتين (جلوس الدرس)
 def arms(p, **kw):
     q = dict(p); q.update(kw); return q
 

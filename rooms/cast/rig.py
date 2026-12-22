@@ -15,7 +15,7 @@ SHOE = col(70, 50, 36)
 # أدوار: الألوان والأحجام (h = الطول بالبكسل عند المقياس 1)
 ROLES = {
     "man":    {"h": 1.00, "robe": WHITE, "robe_d": WHITE_D, "beard": BEARD, "cap": WHITE, "stoop": 0.0},
-    "elder":  {"h": 0.96, "robe": col(226, 220, 204), "robe_d": col(196, 188, 170), "beard": BEARD_W, "cap": WHITE, "stoop": 0.16},
+    "elder":  {"h": 0.96, "robe": col(226, 220, 204), "robe_d": col(196, 188, 170), "beard": col(205, 200, 190), "cap": col(236, 226, 196), "stoop": 0.16},
     "young":  {"h": 0.98, "robe": col(118, 148, 170), "robe_d": col(92, 120, 142), "beard": None, "cap": None, "stoop": 0.0},
     "mother": {"h": 0.90, "robe": DRESS, "robe_d": col(62, 86, 76), "khimar": KHIMAR, "stoop": 0.0},
     "grandmother": {"h": 0.86, "robe": col(96, 92, 84), "robe_d": col(78, 74, 68), "khimar": col(70, 66, 60), "stoop": 0.18},
@@ -111,7 +111,7 @@ class Character:
             c.drawCircle(hcx, hcy, r, P(SKIN))
             if R.get("beard"):   # لحية في النصف السفلي، مائلة قليلًا لجهة النظر
                 c.save(); c.rotate(math.degrees(ha) * f * .6, hcx, hcy)
-                c.drawArc(skia.Rect(hcx - r * .95 + f * r * .12, hcy - r * .35, hcx + r * .95 + f * r * .12, hcy + r * 1.35), 0, 180, True, P(R["beard"]))
+                c.drawArc(skia.Rect(hcx - r * .9 + f * r * .15, hcy - r * .05, hcx + r * .9 + f * r * .15, hcy + r * 1.3), 0, 180, True, P(R["beard"]))
                 c.restore()
             if R.get("cap"):
                 c.save(); c.rotate(math.degrees(ha) * f, hcx, hcy)

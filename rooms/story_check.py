@@ -22,7 +22,7 @@ for k in keys:
 res = None
 import time
 for rnd in range(3):
-    for model in _gemini_models(key)[:2] + ["gemini-flash-latest"]:
+    for model in _gemini_models(key) + ["gemini-flash-latest", "gemini-flash-lite-latest"]:
         try:
             body, _ = _post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                             {"contents": [{"role": "user", "parts": parts}], "generationConfig": {"temperature": .2, "responseMimeType": "application/json"}},
