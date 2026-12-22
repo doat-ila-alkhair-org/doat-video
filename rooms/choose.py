@@ -103,7 +103,12 @@ if not res and not os.environ.get("GEMINI_API_KEY"):
     small = "\n".join(f"[{s['i']}] {s['text']}" for s in pool[:max(8, len(pool) * C["promptWords"]["pollinations"] // max(1, budget))])
     res, who = ask_json(SYSTEM, USER.replace(listing, small), tries=1)
 if not res or not res.get("sentences"):
-    print("النموذج لم يرد:", LOG[-3:]); res, who = fallback(), "fallback"
+    print("النموذج لم يرد:", LOG[-3:])
+    if not CFG["choose"].get("allowFallback", False):
+        # بلا اختيار حقيقي لا فيديو: يُعاد الطلب لاحقًا (محاولتان في الطابور) بدل فيديو بعيد عن كلام الشيخ
+        json.dump({"provider": None, "log": LOG[-30:]}, open(os.path.join(work, "choice.json"), "w"), ensure_ascii=False, indent=1)
+        sys.exit("الاختيار مؤجل: نموذج اللغة المجاني لم يرد الآن")
+    res, who = fallback(), "fallback"
 
 chosen, seen = [], set()
 for s in res["sentences"]:

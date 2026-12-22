@@ -28,9 +28,9 @@ def gemini_judge(must_show, meaning, images):
     for im in images:
         parts.append({"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(_small_jpeg(im)).decode()}})
     last = None
-    for model in [os.environ.get("GEMINI_MODEL", ""), "gemini-flash-latest"] + _gemini_models(key):
-        if not model: continue
-        for k in range(2):
+    models = [m for m in [os.environ.get("GEMINI_JUDGE_MODEL", "")] + list(reversed(_gemini_models(key))) + ["gemini-flash-lite-latest"] if m]
+    for model in models[:3]:                      # lite أولًا للحكم: أخف وحصته أكبر
+        for k in range(1):
             try:
                 body, _ = _post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                                 {"contents": [{"role": "user", "parts": parts}],
@@ -51,7 +51,7 @@ def gemini_judge(must_show, meaning, images):
                 return out
             except Exception as e:
                 last = e; LOG.append(f"judge {model}: {type(e).__name__} {str(e)[:200]}")
-                time.sleep(20 if "503" in str(e)[:12] or "429" in str(e)[:12] else 3)
+                time.sleep(8 if "503" in str(e)[:12] else 2)
     raise RuntimeError(f"Gemini لم يحكم: {last}")
 
 

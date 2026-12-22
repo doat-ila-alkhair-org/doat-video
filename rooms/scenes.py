@@ -1,7 +1,7 @@
 """غرفة ٤ — المشاهد: لكل لقطة (عبارة من جملة الشيخ) عدة صور مرشّحة بموضوع واحد بسيط، ثم حَكَم يختار الأقرب للمعنى
 والأسلم (لا بشر، لا كتابة، لا أشياء معلّقة). إن ضعفت كلها تُعاد مرة بصياغة الحَكَم. ثم خريطة عمق للحركة (طبقات).
 python3 rooms/scenes.py work   → work/scenes/s<i>_<j>.jpg و d<i>_<j>.png و work/scenes.json"""
-import json, os, sys
+import json, os, sys, time
 import cv2, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from llm import CFG, LOG, make_image
@@ -65,14 +65,18 @@ for i, s in enumerate(st["sentences"]):
         for rnd in range(ROUNDS):
             cands = []
             for k in range(N):
+                t0 = time.time()
                 data, prov = make_image(prompt + SUFFIX, W, H, seed=1000 + i * 97 + j * 31 + rnd * 7 + k)
+                print(f"    صورة {i}.{j}.{rnd}.{k}: {prov} {round(time.time() - t0)}ث", flush=True)
                 if not data: continue
                 img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
                 if img is None: continue
                 if people(img): LOG.append(f"s{i}_{j}: شخص/وجه، تُرمى"); continue
                 cands.append((img, prov))
             if not cands: continue
+            t0 = time.time()
             verdict = judge(sh.get("mustShow") or prompt, s.get("meaning", ""), [c[0] for c in cands])
+            print(f"    حكم {i}.{j}.{rnd}: {[round(v['score'], 1) for v in verdict]} ({verdict[0].get('by')}) {round(time.time() - t0)}ث", flush=True)
             for (img, prov), v in zip(cands, verdict):
                 tried.append({"round": rnd, "prompt": prompt, **{k_: v.get(k_) for k_ in ("score", "meaning", "defects", "by", "fix")}})
                 if best is None or v["score"] > best[2]["score"]: best = (img, prov, v)

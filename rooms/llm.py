@@ -36,7 +36,9 @@ def _gemini_models(key):
             with urllib.request.urlopen(req, timeout=60) as r: ms = json.load(r).get("models", [])
             names = [m["name"].split("/", 1)[1] for m in ms if "generateContent" in m.get("supportedGenerationMethods", [])]
             flash = [n for n in names if "flash" in n and not any(x in n for x in ("image", "tts", "audio", "live", "preview", "exp"))]
-            _GMODELS = sorted(flash, key=lambda n: [int(x) for x in re.findall(r"\d+", n)] + [0 if "lite" in n else 1], reverse=True)[:3]
+            full = sorted([n for n in flash if "lite" not in n], key=lambda n: [int(x) for x in re.findall(r"\d+", n)], reverse=True)[:2]
+            lite = sorted([n for n in flash if "lite" in n], key=lambda n: [int(x) for x in re.findall(r"\d+", n)], reverse=True)[:2]
+            _GMODELS = full + lite      # الكامل أولًا، ثم lite (أخف ضغطًا وحصته أكبر)
         except Exception as e:
             LOG.append(f"قائمة Gemini: {type(e).__name__}"); _GMODELS = []
     return _GMODELS
@@ -61,8 +63,7 @@ def _gemini_text(system, user):
             if not text.strip(): raise RuntimeError(f"رد فارغ: {cand.get('finishReason')} {str(d.get('promptFeedback', ''))[:120]}")
             return text, f"gemini:{model}"
         except Exception as e:
-            LOG.append(f"gemini {model}: {type(e).__name__} {str(e)[:300]}"); print("Gemini:", LOG[-1][:300], flush=True)
-            if "503" in str(e)[:12]: time.sleep(20)
+            LOG.append(f"gemini {model}: {type(e).__name__} {str(e)[:300]}"); print("Gemini:", LOG[-1][:160], flush=True)
     raise RuntimeError("Gemini لم يرد")
 
 
@@ -100,11 +101,13 @@ def probe():
     return rep
 
 
-def ask_json(system, user, tries=2):
-    """يعيد (dict، اسم المزوّد) أو (None، None)."""
+def ask_json(system, user, tries=None):
+    """يعيد (dict، اسم المزوّد) أو (None، None). عند ضغط Gemini (503) نصبر عليه: جولات بانتظار متزايد."""
     table = {"gemini": _gemini_text, "github": _github_text, "pollinations": _pollinations_text}
     for fn in [table[n] for n in CFG["text"]["order"] if n in table]:
-        for k in range(tries):
+        rounds = tries or (CFG["text"].get("geminiRounds", 4) if fn is _gemini_text else 2)
+        for k in range(rounds):
+            if k and fn is _gemini_text: time.sleep(CFG["text"].get("geminiWait", 60) * k)
             try:
                 text, who = fn(system, user)
                 return _json_from(text), who

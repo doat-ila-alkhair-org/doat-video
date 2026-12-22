@@ -7,7 +7,9 @@
    "pollinations"
   ],
   "gemini_model": "gemini-flash-latest",
-  "github_model": "openai/gpt-4.1-mini"
+  "github_model": "openai/gpt-4.1-mini",
+  "geminiRounds": 4,
+  "geminiWait": 60
  },
  "image": {
   "order": [
@@ -69,6 +71,7 @@
    "gemini": 9000,
    "github": 2600,
    "pollinations": 900
-  }
+  },
+  "allowFallback": false
  }
 }
