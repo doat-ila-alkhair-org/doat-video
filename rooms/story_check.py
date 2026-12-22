@@ -1,0 +1,40 @@
+"""فحص القصة بلا صوت وبلا كتابة: نموذج يرى اللقطات الثابتة (بلا كتابة) بالترتيب ويحكي ما فهم، ثم يقيس قربها من معنى الفائدة.
+لا نُرخي الميزان ليمر الفيديو: إن كانت القصة بعيدة يُعاد السيناريو بملاحظة النموذج.
+python3 rooms/story_check.py work out   (يخرج بـ 1 إن كانت القصة لا تُفهم أو بعيدة)"""
+import base64, glob, json, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from llm import LOG, _gemini_models, _json_from, _post
+
+work, out = sys.argv[1], sys.argv[2]
+sc = json.load(open(os.path.join(work, "scenario.json")))
+keys = sorted(glob.glob(os.path.join(out, "key_*.jpg")))
+key = os.environ.get("GEMINI_API_KEY")
+if not key or not keys: print("فحص القصة: غير متاح"); sys.exit(0)
+parts = [{"text": ("These are frames, in order, from a short silent animation with flat faceless characters (no text, no sound). "
+                   "First, describe in 2-3 English sentences the story you see happening, as a viewer who knows nothing else. "
+                   f"Then rate 0-10 how clearly this silent story conveys this lesson: \"{sc.get('meaning')}\" (expected: \"{sc.get('silent_expect')}\"). "
+                   "Be strict: 8+ only if a normal viewer would get the lesson from the images alone. List what is confusing. "
+                   'Return JSON: {"story": "...", "score": 0, "confusing": ["..."], "fix": "one concrete change to the storyboard"}')}]
+import cv2
+for k in keys:
+    im = cv2.imread(k); im = cv2.resize(im, (im.shape[1] * 512 // im.shape[0], 512))
+    parts.append({"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(cv2.imencode(".jpg", im, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()).decode()}})
+res = None
+import time
+for rnd in range(3):
+    for model in _gemini_models(key)[:2] + ["gemini-flash-latest"]:
+        try:
+            body, _ = _post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                            {"contents": [{"role": "user", "parts": parts}], "generationConfig": {"temperature": .2, "responseMimeType": "application/json"}},
+                            {"x-goog-api-key": key}, timeout=200)
+            d = json.loads(body); res = _json_from("".join(p.get("text", "") for p in d["candidates"][0]["content"]["parts"] if not p.get("thought")))
+            res["by"] = model; break
+        except Exception as e: LOG.append(f"check {model}: {str(e)[:160]}")
+    if res: break
+    time.sleep(40 * (rnd + 1))
+if not res: print("فحص القصة: Gemini لم يرد"); json.dump({"ok": None, "log": LOG[-6:]}, open(os.path.join(out, "silent_check.json"), "w")); sys.exit(0)
+ok = float(res.get("score", 0)) >= 6.5
+res["ok"] = ok
+json.dump(res, open(os.path.join(out, "silent_check.json"), "w"), ensure_ascii=False, indent=1)
+print("فحص القصة بلا صوت:", res.get("score"), "|", res.get("story", "")[:300])
+if not ok: print("الإصلاح:", res.get("fix")); sys.exit(1)

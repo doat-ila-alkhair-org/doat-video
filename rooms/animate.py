@@ -1,0 +1,175 @@
+"""غرفة التركيب (طريق الشخصيات): مشاهد السيناريو بالشخصيات والأفعال، كل فعل في وقت كلمة الشيخ التي يشرحها،
+انتقال المعيّن الذهبي بين المشاهد، والكتابة كلمة بكلمة مع قراءة الشيخ في صندوق تحت المسرح. صوت الشيخ وحده.
+python3 rooms/animate.py work out                 → out/video.mp4 و out/cover.jpg
+python3 rooms/animate.py work out --keyframes     → out/key_<n>.jpg (بلا كتابة: لفحص القصة بلا صوت) و out/still_<n>.jpg (بالكتابة)
+python3 rooms/animate.py work out --clip 0 8      → out/clip.mp4 (مقطع قصير للمراجعة)"""
+import json, math, os, re, subprocess, sys, wave
+import numpy as np, skia, uharfbuzz as hb
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "cast"))
+from llm import CFG
+from stage import Scene, W, H, GROUND, P, blur
+from actions import ACTIONS, Beat, cl, ease, inout
+from rig import GOLD, GOLD_L, CREAM, col
+
+work, OUT = sys.argv[1], sys.argv[2]; os.makedirs(OUT, exist_ok=True)
+KEY = "--keyframes" in sys.argv; CLIP = sys.argv[sys.argv.index("--clip") + 1: sys.argv.index("--clip") + 3] if "--clip" in sys.argv else None
+st = json.load(open(os.path.join(work, "story.json"))); SC = json.load(open(os.path.join(work, "scenario.json")))
+FPS = CFG["video"]["fps"]; END = st["durationMs"] / 1000.
+S0 = st["sentences"][0]; WORDS = [w for s in st["sentences"] for w in s["words"]]
+def wt(k): return WORDS[min(max(0, k), len(WORDS) - 1)]["t"] / 1000.
+OUTRO = 2.2; STAGE_END = END - OUTRO + .4
+
+# ── المشاهد والأفعال في الزمن ──
+scenes = []
+raw = SC["scenes"]
+starts = [0.] + [wt(min(b.get("_w", 0) for b in s["beats"])) - .25 for s in raw[1:]] + [STAGE_END]
+for i, s in enumerate(raw):
+    t0, t1 = starts[i], max(starts[i] + 1.2, starts[i + 1])
+    sc = Scene(s, SC["cast"], t0, t1, seed=i)
+    bl = s["beats"]
+    for j, b in enumerate(bl):
+        a = b["action"]; bt = max(t0 + .15, wt(b["_w"]) - .15) if j or i else .35
+        nxt = wt(bl[j + 1]["_w"]) - .15 if j + 1 < len(bl) else t1 - .2
+        dur = ACTIONS[a][0]
+        e = min(t1 - .15, max(bt + .9, min(bt + dur * 1.25, max(nxt + .5, bt + dur * .7))))
+        sc.beats.append(Beat(b["actor"], a, bt, e, b.get("target") or None, b.get("prop") or None))
+    scenes.append(sc)
+
+# ── الكتابة ──
+FD = os.path.join(os.path.dirname(HERE), "fonts")
+class Face:
+    def __init__(self, path):
+        blob = hb.Blob.from_file_path(path); face = hb.Face(blob); self.hb = hb.Font(face); self.upem = face.upem
+        self.tf = skia.Typeface.MakeFromFile(path)
+    def blob(self, text, size):
+        buf = hb.Buffer(); buf.add_str(text); buf.guess_segment_properties(); hb.shape(self.hb, buf, {})
+        k = size / self.upem; x = 0; g = []; p = []
+        for i, q in zip(buf.glyph_infos, buf.glyph_positions):
+            g.append(i.codepoint); p.append(skia.Point(x + q.x_offset * k, -q.y_offset * k)); x += q.x_advance * k
+        b = skia.TextBlobBuilder(); b.allocRunPos(skia.Font(self.tf, size), g, p); return b.make(), x
+AMIRI = Face(f"{FD}/amiri-arabic-700-normal.ttf"); PLEX6 = Face(f"{FD}/ibm-plex-sans-arabic-arabic-600-normal.ttf")
+def digits(t):
+    t = t.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")); t = re.sub(r"(?<!\d)0+(\d)", r"\1", t)
+    return re.sub(r"[٠-٩]+", lambda m: m.group()[::-1], t.translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")))
+CLEAN = lambda x: digits(re.sub(r"[.…«»\"!:;()\[\]a-zA-Z]", "", x.replace("?", "؟").replace(",", "،")).strip() or x)
+
+def lines_of(words, maxw=W - 200, size=64):
+    """مجموعات من سطرين على الأكثر، تنتهي عند علامة وقف إن أمكن."""
+    groups, cur, curw = [], [], 0
+    for w in words:
+        b = AMIRI.blob(CLEAN(w["w"]), size)[1] + size * .3
+        cur.append(w); curw += b
+        if curw > maxw * 1.85 or (w["w"].endswith((".", "؟", "!", "،", ":")) and curw > maxw * .9):
+            groups.append(cur); cur, curw = [], 0
+    if cur: groups.append(cur)
+    return groups
+GROUPS = lines_of(WORDS)
+BOX = (60, 1420, W - 60, 1700)
+
+def caption(c, t):
+    ms = t * 1000; g = next((gr for gr in GROUPS if ms < gr[-1]["e"] + 220), None)
+    if g is None or ms < g[0]["t"] - 300: return
+    size = 64; sp = size * .3; a0 = ease((ms - g[0]["t"] + 300) / 250)
+    c.drawRRect(skia.RRect.MakeRectXY(skia.Rect(*BOX), 34, 34), P(col(6, 44, 34), .88 * a0))
+    c.drawRRect(skia.RRect.MakeRectXY(skia.Rect(*BOX), 34, 34), P(GOLD, .35 * a0, Style=skia.Paint.kStroke_Style, StrokeWidth=2))
+    rows, cur, cw = [], [], 0
+    for w in g:
+        bl = AMIRI.blob(CLEAN(w["w"]), size)
+        if cur and cw + bl[1] > BOX[2] - BOX[0] - 80: rows.append((cur, cw)); cur, cw = [], 0
+        cur.append((w, bl)); cw += bl[1] + sp
+    rows.append((cur, cw))
+    y = (BOX[1] + BOX[3]) / 2 - (len(rows) - 1) * size * .7 + size * .3
+    for row, rw in rows:
+        x = W / 2 + (rw - sp) / 2
+        for w, (blob, wd) in row:
+            said = ms >= w["t"]; cur_ = w["t"] <= ms < max(w["e"], w["t"] + 220)
+            colr = GOLD_L if cur_ else (CREAM if said else col(150, 170, 160))
+            c.drawTextBlob(blob, x - wd, y, P(colr, a0 * (1 if said else .55)))
+            x -= wd + sp
+        y += size * 1.4
+
+HEAD = PLEX6.blob("دُعاة إلى الخير", 36); _lt = digits(re.sub(r"[.·:;]", "", st["lesson"])).strip()
+SUB = PLEX6.blob((_lt if _lt.startswith("درس") else "من درس " + _lt)[:44], 28)
+SHEIKH = PLEX6.blob(st["sheikh"][:40], 28)
+def chrome(c):
+    c.drawTextBlob(HEAD[0], W / 2 - HEAD[1] / 2, 120, P(GOLD_L, .9))
+    c.drawRect(skia.Rect(W / 2 - 110, 138, W / 2 + 110, 140), P(GOLD, .6))
+    c.drawTextBlob(SUB[0], W / 2 - SUB[1] / 2, 1790, P(CREAM, .85)); c.drawTextBlob(SHEIKH[0], W / 2 - SHEIKH[1] / 2, 1836, P(GOLD_L, .8))
+
+def lower(c):
+    c.drawRect(skia.Rect(0, GROUND + 60, W, H), P(col(6, 50, 38)))
+
+def outro(c, t):
+    k = ease((t - (END - OUTRO)) / .6)
+    c.drawPaint(P(CREAM, k))
+    if k < .05: return
+    d = skia.Path(); x, y, r = W / 2, 700, 46
+    d.moveTo(x, y - r * 1.2); d.lineTo(x + r, y); d.lineTo(x, y + r * 1.2); d.lineTo(x - r, y); d.close(); c.drawPath(d, P(GOLD, k))
+    for txt, fs, yy, colr, face in (("دُعاة إلى الخير", 110, 900, col(0, 79, 67), AMIRI), ("اسمع الدرس كاملًا في منصة دعاة إلى الخير", 34, 1010, col(120, 90, 40), PLEX6)):
+        b, wd = face.blob(txt, fs); c.drawTextBlob(b, W / 2 - wd / 2, yy, P(colr, k))
+    for txt, yy in ((digits(re.sub(r"[.·:;]", "", st["lesson"]))[:44], 1080), (st["sheikh"][:40], 1130)):
+        b, wd = PLEX6.blob(txt, 32); c.drawTextBlob(b, W / 2 - wd / 2, yy, P(col(40, 60, 50), k))
+
+def frame(c, t, captions=True):
+    i = max(0, next((k for k, s in enumerate(scenes) if t < s.t1), len(scenes) - 1))
+    s = scenes[i]
+    s.draw(c, max(s.t0, min(t, s.t1)))
+    # انتقال: المعيّن يكبر ثم يفتح على المشهد التالي
+    if i + 1 < len(scenes) and t > s.t1 - .35:
+        k = (t - (s.t1 - .35)) / .35; r = 40 + 1400 * ease(k) ** 2
+        c.drawCircle(W / 2, 760, r, P(col(8, 74, 58), min(1, k * 1.6)))
+    if i > 0 and t < s.t0 + .35:
+        k = (t - s.t0) / .35; r = 1500 * (1 - ease(k))
+        c.drawCircle(W / 2, 760, r, P(col(8, 74, 58), 1 - k))
+    lower(c); chrome(c)
+    if captions: caption(c, t)
+    if t > END - OUTRO: outro(c, t)
+
+surf = skia.Surface(W, H)
+def render_at(t, captions=True):
+    c = surf.getCanvas(); c.clear(0xFF000000); frame(c, t, captions); return surf.makeImageSnapshot()
+
+if KEY:
+    allb = sorted((b for s in scenes for b in s.beats), key=lambda b: b.t0)
+    pick = [allb[round(k * (len(allb) - 1) / 5)] for k in range(min(6, len(allb)))] if allb else []
+    seen = []
+    for n, b in enumerate(pick):
+        t = b.t0 + (b.t1 - b.t0) * .7
+        if any(abs(t - x) < .4 for x in seen): t += .5
+        seen.append(t)
+        render_at(t, False).save(os.path.join(OUT, f"key_{n}.jpg"), skia.kJPEG, 88)
+        render_at(t, True).save(os.path.join(OUT, f"still_{n}.jpg"), skia.kJPEG, 88)
+    json.dump([{"n": n, "t": round(t, 2), "beat": f"{b.actor}:{b.action}" + (f"→{b.target}" if b.target else "")} for n, (b, t) in enumerate(zip(pick, seen))],
+              open(os.path.join(OUT, "keyframes.json"), "w"), ensure_ascii=False)
+    print("لقطات ثابتة:", len(pick)); sys.exit(0)
+
+# ── الصوت: الشيخ + نغمة خفيفة عند تبدّل المشهد ──
+SR = 48000
+with wave.open(st["voice"]) as w: voice = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
+n = int(END * SR) + SR; mix = np.zeros(n, np.float32); mix[:min(n, len(voice))] += voice[:n]
+def chime(f, sec=1.4):
+    t = np.arange(int(sec * SR)) / SR; return ((np.sin(2 * math.pi * f * t) + .4 * np.sin(2 * math.pi * f * 2.01 * t)) * np.exp(-t * 3)).astype(np.float32)
+for s in scenes[1:]:
+    a = int((s.t0 - .2) * SR); x = chime(784) * .05; mix[a:a + len(x)] += x[:max(0, n - a)]
+a = int((END - OUTRO + .2) * SR); x = chime(523, 2.0) * .08; mix[a:a + len(x)] += x[:max(0, n - a)]
+mix = np.clip(mix / max(1., np.abs(mix).max() / .95), -1, 1)
+aud = os.path.join(work, "mix.wav")
+with wave.open(aud, "wb") as w:
+    w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((mix[:int(END * SR)] * 32767).astype(np.int16).tobytes())
+
+t_a, t_b = (float(CLIP[0]), float(CLIP[1])) if CLIP else (0., END)
+video = os.path.join(OUT, "clip.mp4" if CLIP else "video.mp4")
+kbps = int(min(2600, (CFG["video"]["maxMB"] * 8 * 1024 * .92 / max(1, t_b - t_a)) - 128))
+ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+                       "-ss", f"{t_a:.3f}", "-i", aud, "-c:v", "libx264", "-preset", "medium", "-b:v", f"{kbps}k", "-maxrate", f"{int(kbps * 1.4)}k",
+                       "-bufsize", f"{kbps * 2}k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart", video],
+                      stdin=subprocess.PIPE)
+for f in range(int((t_b - t_a) * FPS)):
+    ff.stdin.write(render_at(t_a + f / FPS).tobytes())
+ff.stdin.close(); ff.wait()
+if ff.returncode: sys.exit("FFmpeg فشل")
+if not CLIP:
+    b0 = scenes[0].beats[0] if scenes[0].beats else None
+    render_at((b0.t0 + b0.t1) / 2 if b0 else 2.).save(os.path.join(OUT, "cover.jpg"), skia.kJPEG, 88)
+    json.dump({"style": "cast", "scenes": len(scenes)}, open(os.path.join(OUT, "layout.json"), "w"))
+print("التركيب:", round(os.path.getsize(video) / 1048576, 1), "ميغا،", round(t_b - t_a, 1), "ث")

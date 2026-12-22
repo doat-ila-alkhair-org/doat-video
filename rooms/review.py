@@ -8,7 +8,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from llm import CFG
 
 work, out = sys.argv[1], sys.argv[2]
-st = json.load(open(os.path.join(work, "story.json"))); sc = json.load(open(os.path.join(work, "scenes.json")))
+st = json.load(open(os.path.join(work, "story.json")))
+sc = json.load(open(os.path.join(work, "scenes.json"))) if os.path.exists(os.path.join(work, "scenes.json")) else {"scenes": [], "shots": []}
 video = os.path.join(out, "video.mp4"); V = CFG["video"]
 fails, warns = [], []
 def ff(*a): return subprocess.run(["ffmpeg", "-hide_banner", "-nostats", *a, "-f", "null", "-"], capture_output=True, text=True).stderr
@@ -52,7 +53,12 @@ if shots and len(drawn) == len(shots): fails.append("كل اللقطات بدي�
 weak = [f"{m['i'] + 1}.{m.get('j', 0) + 1}" for m in shots if m["provider"] != "drawn" and m.get("score", 10) < 3]
 if weak: warns.append(f"لقطات بعيدة عن معناها حسب الحَكَم: {weak}")
 if shots and len(weak) > len(shots) / 2: fails.append("أغلب اللقطات لا تعبّر عن كلام الشيخ")
-mets = [s["metaphor"] for s in st["sentences"]]
+chk = os.path.join(out, "silent_check.json")
+if os.path.exists(chk):          # طريق الشخصيات: هل تُفهم القصة بلا صوت ولا كتابة؟
+    sv = json.load(open(chk)).get("score")
+    if sv is not None and float(sv) < 5: fails.append(f"القصة بلا صوت لا تُفهم (درجة {sv})")
+    elif sv is not None and float(sv) < 6.5: warns.append(f"القصة بلا صوت ضعيفة (درجة {sv})")
+mets = [s["metaphor"] for s in st["sentences"] if s.get("metaphor")]
 if len(set(mets)) < len(mets): warns.append("استعارة مكررة")
 
 res = {"ok": not fails, "fails": fails, "warns": warns, "sizeMB": round(size / 1048576, 2), "seconds": round(dur, 1),

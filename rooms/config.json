@@ -74,5 +74,7 @@
    "pollinations": 900
   },
   "allowFallback": false
- }
+ },
+ "mode": "story",
+ "_modes": "story = شخصيات وقصة (المعتمد)؛ meaning = صور مولّدة (موقوف بعد رفض سامي)"
 }
