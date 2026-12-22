@@ -60,7 +60,7 @@ else:
     res, who = ask_json(SYS, USER)
     if not res: json.dump({"provider": None, "log": LOG[-20:]}, open(cpath, "w"), ensure_ascii=False); sys.exit("الاختيار مؤجل: Gemini لم يرد")
     a, b = sorted((int(res.get("seg_from", 0)), int(res.get("seg_to", 0))))
-    ben = next((x for x in timed if x["id"] == res.get("benefit_id")), None)
+    ben = next((x for x in timed if x["id"] == res.get("benefit_id")), None) or (timed[0] if L["itemId"] != "auto" and timed else None)
     if ben:   # المقطع لازم يكون في وقت الفائدة نفسها (لا قبلها ولا بعدها)
         inside = sum(max(0, min(segs[i]["e"], ben["e"] + 4000) - max(segs[i]["s"], ben["s"] - 4000)) for i in range(a, b + 1))
         total = sum(segs[i]["e"] - segs[i]["s"] for i in range(a, b + 1)) or 1
@@ -77,8 +77,19 @@ else:
     rate = nw / max(1, span); est = len(words) / rate                      # كلمات في الثانية عند هذا الشيخ
     if est > 47:      # أطول من اللازم: نقص عند علامة وقف قرب 44 ثانية
         lim = int(44 * rate); cut = max([k for k in range(int(lim * .7), lim + 1) if re.search(r"[.!؟?،]$", words[k - 1])] or [lim]); words = words[:cut]
+    if len(words) / rate < 28:     # قصير: نوسّعه بمقاطع كاملة متصلة من نفس الفائدة، بلا إعلانات
+        NOISE = re.compile(r"الامر|موعدنا|الليله|اجتماع|المحاضره|اعلان|جزاه الله|بارك الله فيكم")
+        lo = ben["s"] - 12000 if ben else segs[a]["s"] - 12000; hi = ben["e"] + 12000 if ben else segs[b]["e"] + 12000
+        while (segs[b]["e"] - segs[a]["s"]) / 1000 < 34:
+            nb = b + 1 if b + 1 < len(segs) and segs[b + 1]["s"] < hi and not NOISE.search(norm(segs[b + 1]["text"])) else None
+            na = a - 1 if a > 0 and segs[a - 1]["e"] > lo and not NOISE.search(norm(segs[a - 1]["text"])) else None
+            if nb is not None: b = nb
+            elif na is not None: a = na
+            else: break
+        ids = list(range(a, b + 1)); words = " ".join(segs[i]["text"] for i in ids).split(); score = 1.
+        print(f"وسّعنا المقطع إلى المقاطع {a}-{b}", flush=True)
     print(f"المدة المتوقعة: {round(len(words) / rate)} ث", flush=True)
-    if len(words) / rate < 24: sys.exit(f"المقطع قصير ({round(len(words) / rate)} ث)")
+    if len(words) / rate < 20: sys.exit(f"المقطع قصير ({round(len(words) / rate)} ث)")
     CH = {"provider": who, "title": meaning, "sentences": [{"segIds": ids, "words": words, "match": round(score, 3), "role": "story",
           "meaning": meaning, "metaphor": "", "prompt": "", "motion": "push_in", "sfx": "none", "shots": []}],
           "benefitId": res.get("benefit_id"), "log": LOG[-10:]}
