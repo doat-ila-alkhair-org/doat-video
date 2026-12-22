@@ -115,13 +115,14 @@ Hard rules:
 - Each beat must visibly explain the words being said at that moment.
 - Prefer concrete props a viewer recognizes at once (meal = a plate of food, book = the Quran or a book, gift, seed_bag, can, cane).
 - When a character sits beside another, keep them seated for the following beats (read, dua, hug) so the image stays clear.
+- Pick roles that show the relationship at a glance: a son or daughter under 12 is "child", a parent is "man" or "mother", an old parent is "elder" or "grandmother".
 - At least two characters must interact (give, help_up, hug, kiss_head, sit_beside, walk_to a person) in at least two scenes; a story of one person alone is not clear without sound.
 - The silent viewer must see the contrast: first the wrong or the need, then the right action, then its good result.
 Return JSON only."""
 USER2 = f"""Quote (Arabic, the sheikh's words): {quote}
 Meaning: {meaning}
 {"Note: the quote mentions the Prophet or Companions: the story must show ordinary people of today applying the lesson, never them." if prophet else ""}
-{("Fix this problem from a silent review of the previous version: " + FIX) if FIX else ""}
+{("A silent reviewer watched the previous version. Keep everything that worked and change only what confused them: " + FIX) if FIX else ""}
 JSON format:
 {{"story_ar": "the drawn story in one Arabic sentence", "silent_expect": "what a silent viewer should understand, one English sentence",
  "cast": [{{"id": "A", "role": "young", "label_ar": "الابن"}}],

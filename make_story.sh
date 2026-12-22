@@ -10,10 +10,16 @@ python3 rooms/script.py  "$WORK"                         # ٣ توقيت كل ك
 python3 rooms/animate.py "$WORK" "$OUT" --keyframes      # لقطات ثابتة
 if ! python3 rooms/story_check.py "$WORK" "$OUT"; then   # ٤ القصة بلا صوت: إن لم تُفهم يُعاد السيناريو مرة بملاحظة النموذج
   FIX=$(python3 -c "import json;d=json.load(open('$OUT/silent_check.json'));print((d.get('fix') or '')+' | confusing: '+'; '.join(d.get('confusing') or []))")
-  cp "$OUT/silent_check.json" "$OUT/silent_check_1.json"
+  cp "$OUT/silent_check.json" "$OUT/silent_check_1.json"; cp "$WORK/scenario.json" "$WORK/scenario_1.json"
   python3 rooms/story.py "$WORK" --fix "$FIX"
   python3 rooms/animate.py "$WORK" "$OUT" --keyframes
-  python3 rooms/story_check.py "$WORK" "$OUT" || echo "فحص القصة: مازالت ضعيفة (تُعلَّم في المراجعة)"
+  python3 rooms/story_check.py "$WORK" "$OUT" || true
+  # نحتفظ بالأحسن من الزوج (الإصلاح قد يخرج أضعف)
+  if python3 -c "import json,sys;a=json.load(open('$OUT/silent_check_1.json')).get('score') or 0;b=json.load(open('$OUT/silent_check.json')).get('score') or 0;sys.exit(0 if float(a)>float(b) else 1)"; then
+    echo "السيناريو الأول أوضح: نرجع له"
+    cp "$WORK/scenario_1.json" "$WORK/scenario.json"; cp "$OUT/silent_check_1.json" "$OUT/silent_check.json"
+    rm -f "$OUT"/key_*.jpg "$OUT"/still_*.jpg; python3 rooms/animate.py "$WORK" "$OUT" --keyframes
+  fi
 fi
 if [ "$MODE" = "keyframes" ]; then
   python3 rooms/animate.py "$WORK" "$OUT" --clip 0.3 9   # مقطع قصير: أول فعلين
