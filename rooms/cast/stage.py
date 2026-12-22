@@ -28,7 +28,7 @@ class Scene:
         self.cast = {}
         roles = {c["id"]: c["role"] for c in cast_spec}
         for st in spec.get("setup", []):
-            cid = st["actor"]; x = 140 + float(st.get("x", .5)) * (W - 280)
+            cid = st["actor"]; x = self.xmap(float(st.get("x", .5)))
             ch = Character(cid, roles[cid], x, 1.0, 1 if st.get("facing", "right") == "right" else -1)
             pz = st.get("pose", "stand")
             from actions import SITP
@@ -39,9 +39,13 @@ class Scene:
             self.cast[cid] = ch
         self.beats = []
 
+    def xmap(self, x):
+        """الشخصيات في الساحة المفتوحة؛ الدار في أقصى اليمين لا تغطيهم."""
+        return 110 + x * ((W * .66 if self.place == "home" else W - 110) - 110)
+
     def anchor(self, name, x=None):
-        if x is not None: return 140 + float(x) * (W - 280)
-        return {"door": W * .74 - 30, "left": W * .18, "right": W * .82, "center": W * .5}.get(name, W * .5)
+        if x is not None: return self.xmap(float(x))
+        return {"door": W * .86 - 30, "left": W * .18, "right": W * .82, "center": W * .5}.get(name, W * .5)
 
     def plant_at(self, x, level):
         if self.plant is None: self.plant = [x, 0.]
@@ -122,7 +126,7 @@ class Scene:
         c.drawRect(skia.Rect(x + w / 2 - 80, y - h + 50, x + w / 2 - 30, y - h + 100), P(GOLD_L if self.lit() else col(60, 40, 24), .9))
 
     def place_home(self, c, t):
-        self.palm(c, 120, 330, t); self.house(c, W * .74)
+        self.palm(c, 60, 330, t); self.house(c, W * .88, 300, 360)
 
     def place_street(self, c, t):
         for k, (x, w, h, tone) in enumerate(((120, 260, 520, 0), (380, 230, 420, 1), (620, 280, 600, 0), (900, 260, 460, 1))):
@@ -192,6 +196,8 @@ class Scene:
         c.restore()
 
     def diamond(self, c, t):
+        a = 1 - cl((t - self.t0 - 1.2) / .6)               # المعيّن يفتح المشهد ثم يختفي حتى لا يُحسب جزءًا من القصة
+        if a <= 0: return
         act = [b for b in self.beats if b.t0 <= t <= b.t1]
         if act and act[-1].actor in self.cast:
             hx, hy = self.cast[act[-1].actor].head_xy; x, y = hx, hy - 120 - 12 * math.sin(t * 3)
@@ -199,6 +205,6 @@ class Scene:
             x, y = W / 2, 520 + 14 * math.sin(t * 2)
         self._dxy = getattr(self, "_dxy", (x, y)); dx, dy = self._dxy; dx += (x - dx) * .18; dy += (y - dy) * .18; self._dxy = (dx, dy)
         r = 30
-        c.drawCircle(dx, dy, r * 2.4, blur(GOLD_L, r, .45))
+        c.drawCircle(dx, dy, r * 2.4, blur(GOLD_L, r, .45 * a))
         d = skia.Path(); d.moveTo(dx, dy - r * 1.2); d.lineTo(dx + r, dy); d.lineTo(dx, dy + r * 1.2); d.lineTo(dx - r, dy); d.close()
-        c.drawPath(d, P(GOLD)); h = skia.Path(); h.moveTo(dx, dy - r * 1.2); h.lineTo(dx + r, dy); h.lineTo(dx, dy); h.close(); c.drawPath(h, P(GOLD_L))
+        c.drawPath(d, P(GOLD, a)); h = skia.Path(); h.moveTo(dx, dy - r * 1.2); h.lineTo(dx + r, dy); h.lineTo(dx, dy); h.close(); c.drawPath(h, P(GOLD_L, a))

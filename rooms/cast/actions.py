@@ -60,7 +60,7 @@ def a_give(ch, u, sc, b, t):
         if u >= .55 and "f" in ch.hold: tgt.hold["f"] = ch.hold.pop("f")
 
 def a_receive(ch, u, sc, b, t):
-    rx = seg(u, 0, .4); ch.p = pose(sh_f=1.2 * rx * (1 - .5 * seg(u, .6, 1.)), el_f=.3 + 1.0 * seg(u, .6, 1.))
+    rx = seg(u, 0, .4); ch.p = arms(ch.p, sh_f=1.2 * rx * (1 - .5 * seg(u, .6, 1.)), el_f=.3 + 1.0 * seg(u, .6, 1.))
     if b.prop and u > .4: ch.hold["f"] = ch.hold.get("f") or Prop(b.prop)
 
 def a_carry(ch, u, sc, b, t):
@@ -145,10 +145,10 @@ def a_turn_away(ch, u, sc, b, t):
     else: ch.p = pose(lean=.12, head=.25, sh_f=-.1, sh_b=.1)
 
 def a_regret(ch, u, sc, b, t):
-    k = seg(u, 0, .4); ch.p = pose(lean=.25 * k, head=.55 * k, sh_f=2.2 * k, el_f=1.9 * k, sh_b=.1)
+    k = seg(u, 0, .4); ch.p = arms(ch.p, lean=max(ch.p.get("lean", 0), .25 * k), head=.55 * k, sh_f=2.2 * k, el_f=1.9 * k, sh_b=.1)
 
 def a_dua(ch, u, sc, b, t):
-    k = seg(u, 0, .35); ch.p = pose(sh_f=.95 * k, el_f=1.45 * k, sh_b=.9 * k, el_b=1.45 * k, head=-.25 * k + breathe(t))
+    k = seg(u, 0, .35); ch.p = arms(ch.p, sh_f=.75 * k, el_f=1.7 * k, sh_b=.7 * k, el_b=1.75 * k, head=-.3 * k + breathe(t))
 
 def a_rejoice(ch, u, sc, b, t):
     k = seg(u, 0, .2); hop = abs(math.sin(u * math.pi * 4)) * .04 * k
@@ -156,14 +156,14 @@ def a_rejoice(ch, u, sc, b, t):
 
 def a_greet(ch, u, sc, b, t):
     if b.target in sc.cast: face_to(ch, sc.cast[b.target].x)
-    k = seg(u, 0, .3) * (1 - seg(u, .85, 1.)); ch.p = pose(sh_f=2.2 * k, el_f=.9 * k, head=.05 * math.sin(t * 6) * k)
+    k = seg(u, 0, .3) * (1 - seg(u, .85, 1.)); ch.p = arms(ch.p, sh_f=2.2 * k, el_f=.9 * k, head=.05 * math.sin(t * 6) * k)
 
 def a_point(ch, u, sc, b, t):
     if b.target in sc.cast: face_to(ch, sc.cast[b.target].x)
-    k = seg(u, 0, .3); ch.p = pose(sh_f=1.5 * k, el_f=0., lean=.05 * k)
+    k = seg(u, 0, .3); ch.p = arms(ch.p, sh_f=1.5 * k, el_f=0.)
 
 def a_read(ch, u, sc, b, t):
-    ch.hold["f"] = ch.hold.get("f") or Prop("book"); ch.p = pose(sh_f=.85, el_f=1.0, sh_b=.8, el_b=1.0, head=.35 + breathe(t))
+    ch.hold["f"] = ch.hold.get("f") or Prop("book"); ch.p = arms(ch.p, sh_f=.85, el_f=1.0, sh_b=.8, el_b=1.0, head=.35 + breathe(t))
 
 def a_weak(ch, u, sc, b, t):
     ch.hold["f"] = ch.hold.get("f") or Prop("cane")

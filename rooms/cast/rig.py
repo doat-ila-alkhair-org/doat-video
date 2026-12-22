@@ -139,6 +139,12 @@ class Prop:
         if k == "gift":
             c.drawRect(skia.Rect(x - u, y - u * 1.6, x + u, y + u * .2), P(col(190, 60, 50)))
             c.drawRect(skia.Rect(x - u * .18, y - u * 1.6, x + u * .18, y + u * .2), P(GOLD))
+        elif k == "meal":         # صحن طعام يتصاعد منه البخار
+            c.drawArc(skia.Rect(x - u * 1.6, y - u * 1.2, x + u * 1.6, y + u * .6), 0, 180, True, P(CREAM))
+            c.drawOval(skia.Rect(x - u * 1.5, y - u * .55, x + u * 1.5, y - u * .15), P(col(200, 120, 60)))
+            for d in (-.6, 0, .6):
+                sp = skia.Path(); sp.moveTo(x + d * u, y - u * .7); sp.cubicTo(x + d * u - u * .4, y - u * 1.4, x + d * u + u * .4, y - u * 1.8, x + d * u, y - u * 2.5)
+                c.drawPath(sp, P(CREAM, .7, Style=skia.Paint.kStroke_Style, StrokeWidth=u * .18, StrokeCap=skia.Paint.kRound_Cap))
         elif k == "bread":
             c.drawOval(skia.Rect(x - u * 1.3, y - u * .9, x + u * 1.3, y + u * .3), P(col(206, 150, 80)))
         elif k == "coin":
@@ -162,4 +168,4 @@ class Prop:
             c.drawCircle(x, y + u * .9, u * 2.2, P(GOLD_L, .25)); c.drawRect(skia.Rect(x - u * .5, y + u * .2, x + u * .5, y + u * 1.4), P(GOLD))
             c.drawCircle(x, y + u * .8, u * .3, P(col(255, 240, 190)))
 
-PROPS = ["gift", "bread", "coin", "seed_bag", "can", "basket", "book", "cane", "lantern"]
+PROPS = ["gift", "meal", "bread", "coin", "seed_bag", "can", "basket", "book", "cane", "lantern"]

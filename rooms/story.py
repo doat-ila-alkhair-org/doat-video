@@ -38,7 +38,7 @@ else:
     for b in timed[:40]:
         ids = [s["i"] for s in segs if s["e"] > b["s"] - 15000 and s["s"] < b["e"] + 15000]
         if ids: cands.append({"id": b["id"], "benefit": b["text"], "segs": ids,
-                              "text": " ".join(f"[{i}] {segs[i]['text']}" for i in ids)})
+                              "text": " ".join(f"[{i} | {round((segs[i]['e'] - segs[i]['s']) / 1000)}s] {segs[i]['text']}" for i in ids)})
     budget = 7000; listing = []
     for cnd in cands:
         block = f"### فائدة {cnd['id']}: {cnd['benefit']}\n{cnd['text']}"
@@ -46,7 +46,7 @@ else:
         listing.append(block)
     SYS = """أنت مخرج فيديو دعوي قصير (30 إلى 45 ثانية) يرسم قصة بشخصيات مسطحة بلا وجوه تشرح فائدة واحدة من كلام الشيخ.
 اختر فائدة واحدة يمكن رسم معناها بأفعال يومية تُرى (برّ، عطاء، زرع، مساعدة، زيارة، صلة، ندم وتوبة، سعي...).
-ثم انقل من التفريغ مقطعًا متصلًا من كلام الشيخ يشرح هذه الفائدة، حرفيًا كما هو، بين 45 و72 كلمة (الشيخ يقرأ نحو كلمة ونصف في الثانية، فهذا 30 إلى 45 ثانية).
+ثم انقل من التفريغ مقطعًا متصلًا من كلام الشيخ يشرح هذه الفائدة، حرفيًا كما هو، مدته بين 32 و45 ثانية (مدة كل مقطع مكتوبة بجانب رقمه: [رقم | ثوانٍ]).
 تجنب ما لا يُرسم إلا بتصوير النبي ﷺ أو الصحابة أو الأنبياء أو الملائكة، وتجنب ما لا يُرى (أحكام مجردة، أسماء، أسانيد).
 أعد JSON فقط."""
     USER = ("الدرس: " + L["title"] + "\n" + "\n\n".join(listing) + """
@@ -61,9 +61,12 @@ else:
     loc = find(str(res.get("quote", "")), ids)
     if not loc: sys.exit("المقطع غير موجود حرفيًا في التفريغ")
     words, score = loc; meaning = str(res.get("meaning", ""))[:200]
-    if len(words) > 80:      # أطول من 45 ثانية تقريبًا: نقص عند آخر علامة وقف قبل الكلمة 75
-        cut = max([k for k in range(40, 76) if re.search(r"[.!؟?،]$", words[k - 1])] or [72]); words = words[:cut]
-    if len(words) < 35: sys.exit(f"طول المقطع {len(words)} كلمة أقصر من الحد")
+    span = (segs[ids[-1]]["e"] - segs[ids[0]]["s"]) / 1000; nw = sum(len(segs[i]["text"].split()) for i in ids)
+    rate = nw / max(1, span); est = len(words) / rate                      # كلمات في الثانية عند هذا الشيخ
+    if est > 47:      # أطول من اللازم: نقص عند علامة وقف قرب 44 ثانية
+        lim = int(44 * rate); cut = max([k for k in range(int(lim * .7), lim + 1) if re.search(r"[.!؟?،]$", words[k - 1])] or [lim]); words = words[:cut]
+    print(f"المدة المتوقعة: {round(len(words) / rate)} ث", flush=True)
+    if len(words) / rate < 24: sys.exit(f"المقطع قصير ({round(len(words) / rate)} ث)")
     CH = {"provider": who, "title": meaning, "sentences": [{"segIds": ids, "words": words, "match": round(score, 3), "role": "story",
           "meaning": meaning, "metaphor": "", "prompt": "", "motion": "push_in", "sfx": "none", "shots": []}],
           "benefitId": res.get("benefit_id"), "log": LOG[-10:]}
@@ -87,6 +90,8 @@ Hard rules:
 - 3 to 6 scenes, 2 or 3 characters per scene, every scene has 1 to 4 beats. Each beat starts at a phrase of the quote ("at": the first 2-3 words of that phrase, copied exactly from the quote, in order). The first beat of the first scene starts at the first word.
 - Show a clear arc a viewer understands WITHOUT sound or text: situation -> problem or need -> action -> result (joy, growth, mercy).
 - Each beat must visibly explain the words being said at that moment.
+- Prefer concrete props a viewer recognizes at once (meal = a plate of food, book = the Quran or a book, gift, seed_bag, can, cane).
+- When a character sits beside another, keep them seated for the following beats (read, dua, hug) so the image stays clear.
 Return JSON only."""
 USER2 = f"""Quote (Arabic, the sheikh's words): {quote}
 Meaning: {meaning}

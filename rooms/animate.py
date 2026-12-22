@@ -113,7 +113,7 @@ def outro(c, t):
 def frame(c, t, captions=True):
     i = max(0, next((k for k, s in enumerate(scenes) if t < s.t1), len(scenes) - 1))
     s = scenes[i]
-    s.draw(c, max(s.t0, min(t, s.t1)))
+    s.draw(c, max(s.t0, min(t, s.t1)), show_diamond=captions)
     # انتقال: المعيّن يكبر ثم يفتح على المشهد التالي
     if i + 1 < len(scenes) and t > s.t1 - .35:
         k = (t - (s.t1 - .35)) / .35; r = 40 + 1400 * ease(k) ** 2
