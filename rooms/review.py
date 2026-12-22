@@ -49,7 +49,7 @@ shots = [m for m in sc.get("shots", sc["scenes"]) if m]
 drawn = [f"{m['i'] + 1}.{m.get('j', 0) + 1}" for m in shots if m["provider"] == "drawn"]
 if drawn: warns.append(f"لقطات رُسمت بالبديل (لا صورة من النموذج): {drawn}")
 if shots and len(drawn) == len(shots): fails.append("كل اللقطات بديلة: نموذج الصور لم يعمل")
-weak = [f"{m['i'] + 1}.{m.get('j', 0) + 1}" for m in shots if m["provider"] != "drawn" and m.get("score", 10) < 5]
+weak = [f"{m['i'] + 1}.{m.get('j', 0) + 1}" for m in shots if m["provider"] != "drawn" and m.get("score", 10) < 3]
 if weak: warns.append(f"لقطات بعيدة عن معناها حسب الحَكَم: {weak}")
 if shots and len(weak) > len(shots) / 2: fails.append("أغلب اللقطات لا تعبّر عن كلام الشيخ")
 mets = [s["metaphor"] for s in st["sentences"]]

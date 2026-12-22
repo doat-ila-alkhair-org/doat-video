@@ -25,8 +25,8 @@
   "local_model": "stabilityai/sd-turbo",
   "local_steps": 3,
   "_note": "Gemini بلا حصة مجانية للصور (429): آخر الترتيب",
-  "candidates": 3,
-  "rounds": 2,
+  "candidates": 2,
+  "rounds": 1,
   "good": 6.5,
   "depth_model": "depth-anything/Depth-Anything-V2-Small-hf",
   "judge": [
@@ -48,7 +48,8 @@
    "stars",
    "embers",
    "ripples"
-  ]
+  ],
+  "maxShotMs": 3800
  },
  "video": {
   "fps": 30,

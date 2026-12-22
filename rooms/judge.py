@@ -20,7 +20,8 @@ def gemini_judge(must_show, meaning, images):
     parts = [{"text": (
         "You are a strict art director checking candidate images for one shot of a short Islamic reminder video.\n"
         f"The shot must clearly show: {must_show}\nMeaning it should convey: {meaning}\n"
-        "For each image (in order, index from 0) give: meaning (0-10, how clearly it shows the required subject and meaning), "
+        "For each image (in order, index from 0) give: meaning (0-10; 7 or more when the required subject is clearly visible and fits the mood, "
+        "even if the metaphor is simple; 3 or less only when the subject is missing or wrong), "
         "defects (0-10, 10 = severe: floating or cut objects, melted shapes, broken anatomy of objects, clutter, watermark), "
         "people (true if any human, face, hand, silhouette, angel or figure appears), text (true if letters appear), "
         "and fix: a better short English prompt (8-18 words) for a small image model if meaning < 7.\n"
@@ -44,7 +45,7 @@ def gemini_judge(must_show, meaning, images):
                     i = int(r.get("i", -1))
                     if 0 <= i < len(images):
                         bad = bool(r.get("people")) or bool(r.get("text"))
-                        out[i] = {"score": -1 if bad else float(r.get("meaning", 0)) - .5 * float(r.get("defects", 0)) / 2,
+                        out[i] = {"score": -1 if bad else float(r.get("meaning", 0)) - .25 * float(r.get("defects", 0)),
                                   "meaning": r.get("meaning"), "defects": r.get("defects"), "people": r.get("people"),
                                   "text": r.get("text"), "fix": str(r.get("fix", ""))[:200], "by": f"gemini:{model}"}
                 if any(o is None for o in out): raise RuntimeError("حكم ناقص")

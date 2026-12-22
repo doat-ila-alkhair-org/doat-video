@@ -65,12 +65,23 @@ class Shot:
             g = cv2.GaussianBlur(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY), (0, 0), 25)
             yy, xx = np.unravel_index(int(np.argmax(g)), g.shape)    # أسطع نقطة (للهب)
             self.hot = (xx * k, yy * k)
-        rnd = random.Random(i * 13 + j); self.dir = rnd.choice([-1, 1])
+        rnd = random.Random(i * 13 + j); self.dir = rnd.choice([-1, 1]); self.zoom = 1.0; self.off = (0., 0.)
+MAXSHOT = CFG["motion"].get("maxShotMs", 3800)
+CUTCAM = ["push_in", "pan", "pull_out", "rise"]
 SH = []
 for i, s in enumerate(S):
     shots = s.get("shots") or [{"camera": s.get("motion"), "effect": "none", "startMs": s["startMs"]}]
     starts = [bounds[i]] + [x["startMs"] for x in shots[1:]] + [bounds[i + 1]]
-    SH.append([Shot(i, j, sh, starts[j], starts[j + 1]) for j, sh in enumerate(shots)])
+    row = []
+    for j, sh in enumerate(shots):
+        t0, t1 = starts[j], starts[j + 1]; n = max(1, round((t1 - t0) / MAXSHOT))
+        for q in range(n):                     # لقطة طويلة: «قطع داخلي» على نفس الصورة بتأطير أقرب وحركة أخرى
+            x = Shot(i, j, sh, t0 + (t1 - t0) * q / n, t0 + (t1 - t0) * (q + 1) / n)
+            if q:
+                x.cam = CUTCAM[(CUTCAM.index(x.cam) + q) % 4] if x.cam in CUTCAM else "push_in"
+                x.zoom = 1.18 + .06 * (q % 2); x.off = ((-1) ** q * .18, (.12 if q % 2 else -.1))
+            row.append(x)
+    SH.append(row)
 
 YY, XX = np.mgrid[0:H, 0:W].astype(np.float32)
 def warp(sh, u):
@@ -81,7 +92,8 @@ def warp(sh, u):
     elif sh.cam == "pull_out": z = lerp(1.10, 1.0, e); par = lerp(1, -1, e)
     elif sh.cam == "pan": px = lerp(-1, 1, e) * sh.dir * W * (M - 1) * .42; par = lerp(-1, 1, e) * sh.dir
     elif sh.cam == "rise": py = lerp(1, -1, e) * H * (M - 1) * .42; par = lerp(-1, 1, e)
-    cx, cy = Ws / 2 + px, Hs / 2 + py
+    z *= sh.zoom
+    cx = Ws / 2 + px + sh.off[0] * (Ws - W / z) ; cy = Hs / 2 + py + sh.off[1] * (Hs - H / z)
     mx = cx + (XX - W / 2) / z; my = cy + (YY - H / 2) / z
     d = cv2.remap(sh.depth, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
     dolly = 1 + .05 * (d - .5) * (z - 1) * 10                     # القريب يكبر أسرع
@@ -108,9 +120,9 @@ def draw_scene(c, i, ms, alpha=1.):
     """الجملة i عند الزمن ms: اللقطة الحالية، ومزج قصير (300ms) مع اللقطة السابقة داخل الجملة."""
     ms = max(bounds[i], min(bounds[i + 1] - 1, ms))
     sh = shot_at(i, ms); draw_shot(c, sh, ms, alpha)
-    if sh.j > 0 and ms - sh.t0 < 300:
-        prev = SH[i][sh.j - 1]
-        k = (ms - sh.t0) / 300.
+    k_ = SH[i].index(sh)
+    if k_ > 0 and ms - sh.t0 < 260:
+        prev = SH[i][k_ - 1]; k = (ms - sh.t0) / 260.
         c.saveLayerAlpha(None, int(255 * (1 - ease(k)) * alpha)); draw_shot(c, prev, ms); c.restore()
 
 
@@ -319,7 +331,7 @@ def render_at(ms):
 if STILLS:
     n = 0
     for i in range(N):
-        for sh in SH[i]:
+        for sh in [x for x in SH[i] if x.zoom == 1.0]:
             mid = (max(sh.t0, S[i]["startMs"]) + min(sh.t1, S[i]["endMs"])) / 2
             render_at(mid).save(os.path.join(OUT, f"still_{i}_{sh.j}.jpg"), skia.kJPEG, 90); n += 1
     print("صور المعاينة:", n); sys.exit(0)
@@ -351,7 +363,8 @@ def put(x, ms, gain):
     a = int(ms * SR / 1000); b = min(n, a + len(x))
     if b > a: sfx[a:b] += x[:b - a] * gain
 sfx = np.zeros(n, np.float32)
-put(chime(660, 2.0), 120, .10)
+NOSFX = os.environ.get("DOAT_NO_SFX") == "1"
+put(chime(660, 2.0), 120, 0 if NOSFX else .10)
 for i in range(N):
     s = S[i]; kind = s.get("sfx", "none")
     if kind in ("wind", "water", "rain", "fire", "heartbeat"):
@@ -363,7 +376,7 @@ put(chime(523, 2.2), END - OUTRO + 150, .09)
 # تنخفض المؤثرات حين يتكلم الشيخ
 env = np.convolve(np.abs(mix), np.ones(2400) / 2400, "same")
 duck = 1 - .75 * np.clip(env / (np.percentile(env[env > 0], 70) if (env > 0).any() else 1), 0, 1)
-mix = mix + sfx * duck
+mix = mix + (0 if NOSFX else 1) * sfx * duck
 mix = np.clip(mix / max(1., np.abs(mix).max() / .95), -1, 1)
 aud = os.path.join(work, "mix.wav")
 with wave.open(aud, "wb") as w:

@@ -51,6 +51,7 @@ jobs:
       - name: الغرف الست
         id: make
         continue-on-error: true
+        timeout-minutes: 60
         run: |
           CID=$(python3 -c "import json;print(json.load(open('samples/run.json'))['contentId'])")
           IID=$(python3 -c "import json;print(json.load(open('samples/run.json')).get('itemId','auto'))")
@@ -62,7 +63,7 @@ jobs:
         run: |
           mkdir -p pack
           cp -r out pack/ 2>/dev/null || true
-          for f in lesson.json choice.json story.json scenes.json; do cp "work/$f" pack/ 2>/dev/null || true; done
+          for f in lesson.json choice.json story.json scenes.json voice.wav; do cp "work/$f" pack/ 2>/dev/null || true; done
           cp -r work/scenes pack/ 2>/dev/null || true
           cp out-log.txt pack/ 2>/dev/null || true
           tar czf pack.tgz pack
