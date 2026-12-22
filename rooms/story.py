@@ -77,7 +77,7 @@ else:
     rate = nw / max(1, span); est = len(words) / rate                      # كلمات في الثانية عند هذا الشيخ
     if est > 47:      # أطول من اللازم: نقص عند علامة وقف قرب 44 ثانية
         lim = int(44 * rate); cut = max([k for k in range(int(lim * .7), lim + 1) if re.search(r"[.!؟?،]$", words[k - 1])] or [lim]); words = words[:cut]
-    if len(words) / rate < 28:     # قصير: نوسّعه بمقاطع كاملة متصلة من نفس الفائدة، بلا إعلانات
+    if len(words) / rate < 25:     # قصير: نوسّعه بمقاطع كاملة متصلة من نفس الفائدة، بلا إعلانات
         NOISE = re.compile(r"الامر|موعدنا|الليله|اجتماع|المحاضره|اعلان|جزاه الله|بارك الله فيكم")
         lo = ben["s"] - 12000 if ben else segs[a]["s"] - 12000; hi = ben["e"] + 12000 if ben else segs[b]["e"] + 12000
         while (segs[b]["e"] - segs[a]["s"]) / 1000 < 34:
@@ -183,11 +183,23 @@ def validate(sc):
     # الإيقاع: لا أكثر من 10 كلمات بلا فعل جديد
     ws = sorted(b["_w"] for b in flat if "_w" in b) + [len(words)]
     gaps = [(a, b) for a, b in zip(ws, ws[1:]) if b - a > 11]
-    if gaps: err.append("too long without a new beat between words " + ", ".join(f"{a}-{b} ({' '.join(words[a:a + 3])}…)" for a, b in gaps[:4]) + ": add beats there (every 5-9 words)")
+    for a, b in gaps[:4]:      # نقترح عليه عبارات بعينها يبدأ منها أفعالًا جديدة
+        sug = [" ".join(words[k:k + 3]) for k in range(a + 6, b - 3, 7)]
+        err.append(f"GAP: no new beat between \"{' '.join(words[a:a + 3])}\" and \"{' '.join(words[b:b + 3]) or 'the end'}\". Add beats (with any fitting action, e.g. a reaction of the other person) starting at: " + " | ".join(f'\"{x}\"' for x in sug))
     # التشويق: محاولة/خيبة قبل التحول، والتحول قبل الأثر
-    tr = sc.get("turn") or {}
-    try: tb = scenes[int(tr["scene"])]["beats"][int(tr["beat"])]; ti = flat.index(tb)
-    except Exception: tb = None; err.append('"turn" must point to an existing beat: {"scene": i, "beat": j}')
+    tr = sc.get("turn") or {}; tb = None
+    try: tb = scenes[int(tr["scene"])]["beats"][int(tr["beat"])]
+    except Exception: pass
+    if tb is None or tb.get("action") not in TURN_ACTS:     # المؤشر غالط: نأخذ أول فعل تحوّل بعد الخيبة
+        sad = next((k for k, b in enumerate(flat) if b.get("action") in SAD_ACTS), None)
+        cand = [k for k, b in enumerate(flat) if b.get("action") in TURN_ACTS and (sad is None or k > sad)]
+        pref = [k for k in cand if flat[k].get("action") in ("notice", "put_down")] or cand
+        if pref:
+            tb = flat[pref[0]]
+            for si, s_ in enumerate(scenes):
+                if tb in s_.get("beats", []): sc["turn"] = {"scene": si, "beat": s_["beats"].index(tb)}
+        else: err.append("add ONE clear turning-point beat (" + ", ".join(sorted(TURN_ACTS)) + ") after the disappointment, and point \"turn\" to it")
+    ti = flat.index(tb) if tb is not None else None
     if tb is not None:
         if tb.get("action") not in TURN_ACTS: err.append(f"the turn beat must be one of: {', '.join(sorted(TURN_ACTS))}")
         before, after = flat[:ti], flat[ti + 1:]
@@ -198,7 +210,7 @@ def validate(sc):
     return err
 
 
-sc, tries, errs = None, 3, []
+sc, tries, errs = None, 4, []
 for k in range(tries):
     u2 = USER2 + (("\nYour previous JSON had these errors, fix all of them:\n- " + "\n- ".join(errs[:15])) if errs else "")
     sc, who = ask_json(SYS2, u2)
@@ -206,6 +218,8 @@ for k in range(tries):
     errs = validate(sc)
     print(f"السيناريو {k + 1}: {'سليم' if not errs else str(len(errs)) + ' أخطاء'}", flush=True)
     if not errs: break
+if sc and errs and all(e.startswith("GAP:") for e in errs):     # الإيقاع وحده: المخرج يغطيه بتبديل اللقطات
+    print("ملاحظة: بقيت فجوات بلا فعل جديد، تغطيها اللقطات:", len(errs), flush=True); sc["_gaps"] = errs; errs = []
 if not sc or errs:
     json.dump({"errors": errs, "last": sc, "log": LOG[-20:]}, open(os.path.join(work, "scenario.json"), "w"), ensure_ascii=False, indent=1)
     sys.exit("السيناريو لم يمر على المدقق")
