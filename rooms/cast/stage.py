@@ -35,8 +35,18 @@ class Scene:
             ch.base = pose(**dict(SITP, lean=.3), head=.3) if pz == "fallen" else pose(**SITP, sh_f=.6, el_f=.7) if pz == "sit" else pose()
             if st.get("prop"):
                 from rig import Prop; ch.hold["f"] = Prop(st["prop"])
-            ch.x0, ch.f0, ch.hold0 = ch.x, ch.facing, dict(ch.hold)
             self.cast[cid] = ch
+        # مسافة دنيا بين الشخصيات: الجالس تمتد ركبتاه، فلا يتراكبون
+        order = sorted(self.cast.values(), key=lambda q: q.x)
+        def need(a, b): return 420 * (.56 if (a.base.get("hp_f", 0) > 1.2 or b.base.get("hp_f", 0) > 1.2) else .34)
+        for _ in range(3):
+            for a, b in zip(order, order[1:]):
+                gap = need(a, b) - (b.x - a.x)
+                if gap > 0: a.x -= gap / 2; b.x += gap / 2
+            lo, hi = order[0].x, order[-1].x
+            if lo < 130: [setattr(q, "x", q.x + 130 - lo) for q in order]
+            if hi > W - 130: [setattr(q, "x", q.x - (hi - (W - 130))) for q in order]
+        for ch in self.cast.values(): ch.x0, ch.f0, ch.hold0 = ch.x, ch.facing, dict(ch.hold)
         self.beats = []
 
     def xmap(self, x):

@@ -69,8 +69,12 @@ for sc in scenes: sc.shots = plan(sc)
 def shot_at(sc, t): return next((x for x in sc.shots if x["t0"] <= t < x["t1"]), sc.shots[-1] if sc.shots else None)
 TURN = None
 _tb = SC.get("turn") or {}
-try: TURN = scenes[int(_tb["scene"])].beats[int(_tb["beat"])]
-except Exception: TURN = next((b for s in scenes for b in s.beats if b.action == "notice"), None)
+_all = sorted((b for s in scenes for b in s.beats), key=lambda b: b.t0)
+_sad = next((b.t0 for b in _all if b.action in ("let_down", "sit_alone", "regret", "weak", "fall")), -1)
+TURN = next((b for b in _all if b.action == "notice" and b.t0 > _sad), None)      # أول التفاتة بعد الخيبة
+if TURN is None:
+    try: TURN = scenes[int(_tb["scene"])].beats[int(_tb["beat"])]
+    except Exception: TURN = None
 
 # ── الكتابة ──
 FD = os.path.join(os.path.dirname(HERE), "fonts")
@@ -198,7 +202,7 @@ with wave.open(aud, "wb") as w:
     w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((mix[:int(END * SR)] * 32767).astype(np.int16).tobytes())
 
 if CLIP == ["auto"]:          # مقطع المراجعة: من الملهي إلى بعد لحظة التحول
-    te = (TURN.t1 + 1.6) if TURN else 12.; CLIP = [max(.3, te - 15.), te]
+    te = (TURN.t1 + 1.8) if TURN else 12.; CLIP = [max(.3, te - 16.), te]
 t_a, t_b = (float(CLIP[0]), float(CLIP[1])) if CLIP else (0., END)
 video = os.path.join(OUT, "clip.mp4" if CLIP else "video.mp4")
 kbps = int(min(2600, (CFG["video"]["maxMB"] * 8 * 1024 * .92 / max(1, t_b - t_a)) - 128))

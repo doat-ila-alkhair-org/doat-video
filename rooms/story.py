@@ -190,6 +190,10 @@ def validate(sc):
     tr = sc.get("turn") or {}; tb = None
     try: tb = scenes[int(tr["scene"])]["beats"][int(tr["beat"])]
     except Exception: pass
+    sad0 = next((k for k, b in enumerate(flat) if b.get("action") in SAD_ACTS), None)
+    first_notice = next((b for k, b in enumerate(flat) if b.get("action") == "notice" and (sad0 is None or k > sad0)), None)
+    if first_notice is not None and tb is not first_notice and (tb is None or tb not in flat or flat.index(tb) > flat.index(first_notice)):
+        tb = None                                            # التحول الحقيقي هو أول التفاتة بعد الخيبة
     if tb is None or tb.get("action") not in TURN_ACTS:     # المؤشر غالط: نأخذ أول فعل تحوّل بعد الخيبة
         sad = next((k for k, b in enumerate(flat) if b.get("action") in SAD_ACTS), None)
         cand = [k for k, b in enumerate(flat) if b.get("action") in TURN_ACTS and (sad is None or k > sad)]
