@@ -38,6 +38,10 @@ for i, s in enumerate(raw):
         dur = ACTIONS[a][0]
         e = min(t1 - .15, max(bt + .9, min(bt + dur * 1.25, max(nxt + .5, bt + dur * .7))))
         sc.beats.append(Beat(b["actor"], a, bt, e, b.get("target") or None, b.get("prop") or None))
+    for b in sc.beats:        # ما يسلّم لشخص لا يكون في يده من البداية (ما يكونش زوج صحون)
+        if b.action in ("put_down", "give") and b.prop and b.target in sc.cast:
+            h0 = sc.cast[b.target].hold0
+            for k_ in [k_ for k_, v in h0.items() if v.kind == b.prop]: h0.pop(k_)
     scenes.append(sc)
 
 # ── المخرج: لقطة جديدة كل 2 إلى 4 ثواني (عامة / متوسطة / قريبة) حسب الفعل، ولقطة رد فعل للطرف الآخر ──

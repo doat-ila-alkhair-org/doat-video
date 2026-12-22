@@ -248,7 +248,7 @@ def a_show(ch, u, sc, b, t):
     ch.p = pose(lean=-.04 * k, head=-.2 * k, lift=max(0, bounce))
     if tgt:     # يمد الكتاب لصدر أبيه، لا لوجهه
         tgt.solve(1240); tj = tgt.j; ch._g = 1240
-        tx = tj["neck"][0] - tgt.facing * 0 + (ch.x - tgt.x) * .35; ty = tj["neck"][1] + .14 * tj["s"]
+        tx = tj["neck"][0] + (ch.x - tgt.x) * .45; ty = tj["neck"][1] + .3 * tj["s"]      # قدّام حجره، بعيد عن الهاتف
         sf, ef = ik_arm(ch, tx, ty); sb, eb = ik_arm(ch, tx - ch.facing * 8, ty + 6)
         ch.p.update(sh_f=.8 + (sf - .8) * k, el_f=1.4 + (ef - 1.4) * k, sh_b=.75 + (sb - .75) * k, el_b=1.4 + (eb - 1.4) * k)
     else: ch.p.update(sh_f=.8 + .5 * k, el_f=1.4 - .9 * k, sh_b=.75 + .5 * k, el_b=1.4 - .9 * k)
@@ -301,8 +301,9 @@ def a_put_down(ch, u, sc, b, t):
     tgt = sc.cast.get(b.target)
     if tgt: face_to(ch, tgt.x)
     ch.p = arms(ch.p, lean=max(.0, ch.p.get("lean", 0)) + .5 * bend, sh_f=.6 * bend, el_f=.1, head=.35 * bend); ch.glow = 0.
-    if u >= .5 and ch.hold.get("f"):
-        pp = ch.hold.pop("f")
+    if u >= .5 and (ch.hold.get("f") or b.prop):
+        pp = ch.hold.pop("f", None) or Prop(b.prop)
+        if any(q.kind == pp.kind for _, q in sc.floor) or (sc.stand and pp.kind == "book"): return
         if pp.kind == "book": sc.put_on_stand(ch, pp)
         else: sc.put_on_floor(ch, pp, tgt)
 
@@ -318,6 +319,7 @@ def a_pat_head(ch, u, sc, b, t):
 def a_eat(ch, u, sc, b, t):
     """ياكل: صحن قدّامه واليد الفارغة تروح للفم. (الأكل والشرب: ما يكفيش وحده)"""
     shelve_books(ch, sc)
+    if ch.hold.get("f") and ch.hold["f"].kind == "meal": ch.hold.pop("f")     # الصحن في الأرض قدّامه، ماشي في يده
     if not any(pp.kind == "meal" for _, pp in sc.floor): sc.floor.append((ch.x + ch.facing * .06 * 420 * ch.scale, Prop("meal")))
     bite = max(0, math.sin(t * 3.2)); ch.p = arms(ch.p, sh_f=.4 + .9 * bite, el_f=.6 + 1.6 * bite, head=.15 + .1 * (1 - bite))
 

@@ -1,6 +1,6 @@
 {
- "story_ar": "أب يترك هاتفه ليهتم بابنه ويساعده في مراجعة دروسه، مدركاً أن التربية الحقيقية هي إصلاح القلب وليس فقط توفير الطعام.",
- "silent_expect": "A father ignores his son for his phone, then realizes his neglect, puts the phone away to help his son study, and finally embraces him to mend his heart.",
+ "story_ar": "أب يضع هاتفه جانباً ليجلس بجوار ابنه ويشاركه مراجعة دروسه، مدركاً أن التربية الحقيقية تتجاوز مجرد إطعام الجسد إلى إحياء القلب.",
+ "silent_expect": "A distracted father sets his phone aside to help his son study their book together, realizing true parenting is nurturing the heart with presence and care.",
  "cast": [
   {
    "id": "A",
@@ -31,7 +31,7 @@
      "actor": "B",
      "x": 0.3,
      "facing": "right",
-     "pose": "stand",
+     "pose": "sit",
      "prop": "book"
     }
    ],
@@ -45,12 +45,12 @@
      "_w": 0
     },
     {
-     "at": "راكم تشوفوا الآن",
+     "at": "مع الواقع اللي",
      "actor": "B",
      "action": "show",
      "target": "A",
      "prop": "book",
-     "_w": 3
+     "_w": 6
     },
     {
      "at": "وكثرة المشغلات",
@@ -61,7 +61,7 @@
      "_w": 11
     },
     {
-     "at": "ماذا بينا الأولياء يهتموا",
+     "at": "ماذا بينا الأولياء",
      "actor": "B",
      "action": "let_down",
      "target": "A",
@@ -117,20 +117,20 @@
      "_w": 23
     },
     {
-     "at": "كثير من الأولياء",
+     "at": "اسأل عليه",
      "actor": "A",
      "action": "teach",
      "target": "B",
      "prop": "book",
-     "_w": 28
+     "_w": 26
     },
     {
-     "at": "يدوروا، ما يسقسيوا،",
+     "at": "ما هم متحرين",
      "actor": "B",
      "action": "nod",
      "target": "A",
      "prop": "",
-     "_w": 34
+     "_w": 37
     }
    ]
   },
@@ -152,7 +152,7 @@
      "x": 0.6,
      "facing": "left",
      "pose": "sit",
-     "prop": "book"
+     "prop": "meal"
     }
    ],
    "beats": [
@@ -195,7 +195,7 @@
   "scene": 1,
   "beat": 0
  },
- "provider": "gemini:gemini-3.5-flash-lite",
+ "provider": "gemini:gemini-flash-latest",
  "quote": "لأن أولادنا للأسف راكم تشوفوا الآن مع الواقع اللي رانا عايشينه، وكثرة المشغلات، الملهيات، ماذا بينا الأولياء يهتموا. ارواح مع ابنك، اقعد معاه، عاونه في المراجعة، اسأل عليه، كثير من الأولياء للأسف راهم ما يدوروا، ما يسقسيوا، ما هم متحرين، ها؟ يظن باللي التربية هي يوكل ويشرب، لا هذي قادر أي واحد يديرها، لكن تربـ، إصلاح القلب. ورانا في تحديات كبيرة الله المستعان، ولا حول ولا قوة إلا بالله.",
  "meaning": "تربية الأبناء مسؤولية قلبية وإيمانية تتجاوز توفير الطعام والشراب إلى متابعة الحفظ والمراجعة."
 }
