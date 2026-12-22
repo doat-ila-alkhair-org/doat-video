@@ -22,7 +22,7 @@ if ! python3 rooms/story_check.py "$WORK" "$OUT"; then   # ٤ القصة بلا 
   fi
 fi
 if [ "$MODE" = "keyframes" ]; then
-  python3 rooms/animate.py "$WORK" "$OUT" --clip 0.3 9   # مقطع قصير: أول فعلين
+  python3 rooms/animate.py "$WORK" "$OUT" --clip auto    # مقطع قصير: الملهي حتى لحظة التحول
   exit 0
 fi
 python3 rooms/animate.py "$WORK" "$OUT"                  # ٥ التركيب

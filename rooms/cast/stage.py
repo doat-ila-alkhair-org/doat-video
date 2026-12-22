@@ -41,11 +41,11 @@ class Scene:
 
     def xmap(self, x):
         """الشخصيات في الساحة المفتوحة؛ الدار في أقصى اليمين لا تغطيهم."""
-        return 110 + x * ((W * .66 if self.place == "home" else W - 110) - 110)
+        return 150 + x * (W - 300)
 
     def anchor(self, name, x=None):
         if x is not None: return self.xmap(float(x))
-        return {"door": W * .86 - 30, "left": W * .18, "right": W * .82, "center": W * .5}.get(name, W * .5)
+        return {"door": W * .9 - 110, "left": W * .18, "right": W * .82, "center": W * .5, "tv": W * .1}.get(name, W * .5)
 
     def plant_at(self, x, level):
         if self.plant is None: self.plant = [x, 0.]
@@ -55,9 +55,9 @@ class Scene:
 
     # ── تقييم الزمن ──
     def update(self, t):
-        self._drops = None; self.door_open = 0.; self.plant = None
+        self._drops = None; self.door_open = 0.; self.plant = None; self.tv_on = False; self.floor = []
         for ch in self.cast.values():                 # كل إطار يُحسب من البداية: نفس النتيجة مهما كان ترتيب الإطارات
-            ch.p = dict(ch.base); ch._busy = False; ch.x, ch.facing, ch.hold = ch.x0, ch.f0, dict(ch.hold0)
+            ch.p = dict(ch.base); ch._busy = False; ch.x, ch.facing, ch.hold = ch.x0, ch.f0, dict(ch.hold0); ch.heart = 0.; ch.glow = 0.
             ch.solve(GROUND)
         # الأفعال بالترتيب؛ ما انتهى يترك أثره (المكان، الأداة)
         for b in sorted(self.beats, key=lambda b: b.t0):
@@ -70,21 +70,34 @@ class Scene:
             ACTIONS[b.action][3](ch, u, self, b, t)
             ch._busy = t <= b.t1
             if t > b.t1:            # بعد الفعل: يبقى في آخر وقفة إن كانت حالة (جلوس، ركوع) وإلا يرجع واقفًا
-                if b.action in ("sit", "sit_beside", "fall", "regret", "dua", "weak", "read", "kiss_head", "hug"): pass
+                if b.action in ("sit", "sit_beside", "fall", "regret", "dua", "weak", "read", "kiss_head", "hug",
+                                "use_phone", "watch_tv", "let_down", "sit_alone", "eat", "heart_light", "notice", "show"): pass
                 else: ch.p = dict(ch.base) if b.action not in ("help_up",) else pose()
                 if b.action == "help_up" and b.target in self.cast: self.cast[b.target].base = pose()
-        for ch in self.cast.values():
-            ch.p["head"] = ch.p.get("head", 0.) + .015 * math.sin(t * 2.1 + ch.x * .01)
+        for ch in self.cast.values():            # حياة خفيفة: تنفس، ميل الوزن، الذراعان تتأرجحان قليلًا
+            ph = t * 1.9 + ch.x0 * .013
+            ch.p["head"] = ch.p.get("head", 0.) + .02 * math.sin(ph * 1.1)
+            if not ch._busy:
+                ch.p["lean"] = ch.p.get("lean", 0.) + .012 * math.sin(ph)
+                ch.p["sh_f"] = ch.p.get("sh_f", 0.) + .03 * math.sin(ph * .7); ch.p["sh_b"] = ch.p.get("sh_b", 0.) - .03 * math.sin(ph * .7 + .5)
+                if ch.p.get("hp_f", 0) < 1: ch.x += 2.5 * math.sin(ph * .4)
 
-    def focus(self, t):
-        act = [b for b in self.beats if b.t0 <= t <= b.t1]
-        ids = {b.actor for b in act} | {b.target for b in act if b.target in self.cast}
+    def put_on_floor(self, ch, prop, tgt=None, quiet=False):
+        x = (tgt.x - tgt.facing * -1 * 0 + (ch.x - tgt.x) * .45) if tgt else ch.x + ch.facing * 120 * ch.scale
+        if not any(abs(fx - x) < 40 and pp.kind == prop.kind for fx, pp in self.floor): self.floor.append((x, prop))
+
+    def focus(self, t, ids=None):
+        if ids is None:
+            act = [b for b in self.beats if b.t0 <= t <= b.t1]
+            ids = {b.actor for b in act} | {b.target for b in act if b.target in self.cast}
         chs = [self.cast[i] for i in ids if i in self.cast] or list(self.cast.values())
-        if not chs: return W / 2, GROUND - 300
-        return sum(c.x for c in chs) / len(chs), GROUND - 260
+        if not chs: return W / 2, GROUND - 300, [W / 2 - 200, W / 2 + 200], 1.
+        xs = [c.x for c in chs]
+        return sum(xs) / len(xs), GROUND - 260, [min(xs), max(xs)], max(c.R["h"] for c in chs)
 
     # ── الرسم ──
     def background(self, c, t):
+        if self.place == "home": return self.place_home(c, t)
         top, bot = SKY.get(self.time, SKY["day"])
         c.drawRect(skia.Rect(-600, -600, W + 600, GROUND + 10), skia.Paint(Color=top))
         c.drawPaint(skia.Paint(Shader=skia.GradientShader.MakeLinear([(0, 0), (0, GROUND)], [top, bot])))
@@ -126,7 +139,70 @@ class Scene:
         c.drawRect(skia.Rect(x + w / 2 - 80, y - h + 50, x + w / 2 - 30, y - h + 100), P(GOLD_L if self.lit() else col(60, 40, 24), .9))
 
     def place_home(self, c, t):
-        self.palm(c, 60, 330, t); self.house(c, W * .88, 300, 360)
+        """داخل دار جزائرية: حائط بزليج، نافذة مقوسة يدخل منها الضوء، جلسة، زربية، تلفاز، باب، فانوس."""
+        WB = GROUND - 300                                         # قاعدة الحائط
+        c.drawRect(skia.Rect(-900, -900, W + 900, WB), skia.Paint(Shader=skia.GradientShader.MakeLinear([(0, -200), (0, WB)], [col(16, 78, 64), col(24, 98, 80)])))
+        for gx in range(-400, W + 400, 120):                      # نقش خفيف على الحائط
+            for gy in range(-200, WB - 120, 120):
+                c.drawCircle(gx + (60 if (gy // 120) % 2 else 0), gy, 24, P(0xFFFFFFFF, .03, Style=skia.Paint.kStroke_Style, StrokeWidth=2))
+        # الأرض بعمق: بلاط يضيق نحو الحائط
+        c.drawRect(skia.Rect(-900, WB, W + 900, H + 600), P(col(176, 140, 98)))
+        for k in range(-14, 16):
+            x0 = W / 2 + k * 90; x1 = W / 2 + k * 190
+            c.drawLine(x0, WB, x1, H + 300, P(col(150, 116, 78), .55, Style=skia.Paint.kStroke_Style, StrokeWidth=3))
+        yy = WB
+        for k in range(9):
+            yy += 26 + k * 18; c.drawLine(-900, yy, W + 900, yy, P(col(150, 116, 78), .5, Style=skia.Paint.kStroke_Style, StrokeWidth=3))
+        c.drawRect(skia.Rect(-900, WB, W + 900, WB + 40), skia.Paint(Shader=skia.GradientShader.MakeLinear([(0, WB), (0, WB + 40)], [0x55000000, 0x00000000])))
+        # زليج أسفل الحائط
+        c.drawRect(skia.Rect(-900, WB - 110, W + 900, WB), P(CREAM))
+        for k in range(-20, 40):
+            x = k * 50; cc = [col(20, 110, 90), GOLD, col(150, 60, 50)][k % 3]
+            d = skia.Path(); d.moveTo(x, WB - 95); d.lineTo(x + 20, WB - 55); d.lineTo(x, WB - 15); d.lineTo(x - 20, WB - 55); d.close(); c.drawPath(d, P(cc, .9))
+        c.drawRect(skia.Rect(-900, WB - 118, W + 900, WB - 108), P(GOLD))
+        # النافذة المقوسة والسماء
+        wx, wt, ww = W * .6, WB - 760, 250
+        sky = {"day": (col(150, 205, 220), col(225, 240, 230)), "evening": (col(240, 150, 80), col(250, 210, 140)), "night": (col(10, 20, 50), col(30, 50, 90))}[self.time]
+        win = skia.Path(); win.addRect(skia.Rect(wx - ww / 2, wt + ww / 2, wx + ww / 2, WB - 260)); win.addOval(skia.Rect(wx - ww / 2, wt, wx + ww / 2, wt + ww))
+        c.drawPath(win, skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeLinear([(0, wt), (0, WB - 260)], list(sky))))
+        if self.time == "night": c.drawCircle(wx + 50, wt + 120, 28, P(CREAM))
+        fr = P(col(110, 76, 44), Style=skia.Paint.kStroke_Style, StrokeWidth=14); c.drawPath(win, fr)
+        c.drawLine(wx, wt + 10, wx, WB - 260, fr); c.drawLine(wx - ww / 2, wt + ww * .9, wx + ww / 2, wt + ww * .9, fr)
+        if self.time != "night":                                    # شعاع الضوء على الأرض
+            beam = skia.Path(); beam.moveTo(wx - ww / 2, wt + ww / 2); beam.lineTo(wx + ww / 2, wt + ww / 2)
+            beam.lineTo(wx + ww * 1.9, GROUND + 200); beam.lineTo(wx - ww * .2, GROUND + 200); beam.close()
+            c.drawPath(beam, blur(col(255, 236, 180) if self.time == "day" else col(255, 180, 100), 30, .16))
+        # الجلسة (صالون تقليدي) تحت النافذة
+        c.drawRRect(skia.RRect.MakeRectXY(skia.Rect(W * .24, WB - 190, W * .8, WB + 30), 26, 26), P(col(120, 40, 44)))
+        c.drawRRect(skia.RRect.MakeRectXY(skia.Rect(W * .24, WB - 60, W * .8, WB + 30), 20, 20), P(col(150, 56, 56)))
+        c.drawRect(skia.Rect(W * .24, WB - 66, W * .8, WB - 58), P(GOLD))
+        for k in range(4):
+            px_ = W * .3 + k * 135; c.drawRRect(skia.RRect.MakeRectXY(skia.Rect(px_ - 50, WB - 170, px_ + 50, WB - 80), 22, 22), P([CREAM, GOLD_L][k % 2], .95))
+        # التلفاز على خزانة
+        tx = W * .1
+        c.drawRect(skia.Rect(tx - 150, WB - 140, tx + 150, WB + 20), P(col(96, 64, 38)))
+        c.drawRect(skia.Rect(tx - 135, WB - 380, tx + 135, WB - 170), P(col(20, 22, 26)))
+        on = self.tv_on
+        scr = col(120, 180, 230) if on else col(40, 46, 52)
+        c.drawRect(skia.Rect(tx - 122, WB - 368, tx + 122, WB - 182), P(scr, .55 + .45 * on * (.8 + .2 * math.sin(t * 11))))
+        if on: c.drawCircle(tx, WB - 270, 360, blur(col(140, 200, 255), 120, .22 + .06 * math.sin(t * 7)))
+        # الباب
+        dx = W * .9
+        c.drawRect(skia.Rect(dx - 90, WB - 520, dx + 90, WB + 10), P(col(84, 54, 32)))
+        c.drawArc(skia.Rect(dx - 90, WB - 610, dx + 90, WB - 430), 180, 180, True, P(col(84, 54, 32)))
+        c.drawCircle(dx - 55, WB - 250, 9, P(GOLD))
+        # الزربية
+        rug = skia.Path(); rug.moveTo(W * .12, GROUND - 120); rug.lineTo(W * .88, GROUND - 120); rug.lineTo(W * 1.0, GROUND + 90); rug.lineTo(W * .0, GROUND + 90); rug.close()
+        c.drawPath(rug, P(col(132, 42, 46))); inner = skia.Path(); inner.moveTo(W * .17, GROUND - 100); inner.lineTo(W * .83, GROUND - 100); inner.lineTo(W * .93, GROUND + 70); inner.lineTo(W * .07, GROUND + 70); inner.close()
+        c.drawPath(inner, P(GOLD, .8, Style=skia.Paint.kStroke_Style, StrokeWidth=8))
+        for k in range(5):
+            x = W * .25 + k * W * .125; d = skia.Path(); d.moveTo(x, GROUND - 70); d.lineTo(x + 30, GROUND - 15); d.lineTo(x, GROUND + 40); d.lineTo(x - 30, GROUND - 15); d.close(); c.drawPath(d, P(CREAM, .5))
+        # فانوس معلق
+        lx = W * .3
+        c.drawLine(lx, -900, lx, WB - 900, P(col(60, 44, 30), Style=skia.Paint.kStroke_Style, StrokeWidth=4))
+        c.drawRRect(skia.RRect.MakeRectXY(skia.Rect(lx - 34, WB - 900, lx + 34, WB - 810), 10, 10), P(GOLD))
+        if self.lit():
+            c.drawCircle(lx, WB - 850, 260, blur(col(255, 210, 130), 110, .35)); c.drawCircle(lx, WB - 855, 16, P(col(255, 240, 200)))
 
     def place_street(self, c, t):
         for k, (x, w, h, tone) in enumerate(((120, 260, 520, 0), (380, 230, 420, 1), (620, 280, 600, 0), (900, 260, 460, 1))):
@@ -179,22 +255,74 @@ class Scene:
             for k in range(8):
                 ph = (t * 2.4 + k / 8) % 1.; c.drawCircle(x + (k % 3 - 1) * 8, y + ph * (GROUND - y), 5, P(col(170, 220, 240), 1 - ph * .5))
 
-    def draw(self, c, t, cam=True, show_diamond=True):
+    def camera(self, t, shot):
+        """اللقطة: wide (الغرفة كاملة)، medium (الأشخاص بالطول يملؤون الصورة)، close (الصدر والرأس)."""
+        kind = (shot or {}).get("kind", self.shot); ids = (shot or {}).get("ids")
+        t0, t1 = (shot or {}).get("t0", self.t0), (shot or {}).get("t1", self.t1)
+        fx, _, (xa, xb), hmax = self.focus(t, ids)
+        prog = inout((t - t0) / max(.5, t1 - t0))
+        if kind == "close" and ids and len([i for i in ids if i in self.cast]) > 1:     # قريبة لزوج: الاثنان يملآن الصورة
+            sel = [self.cast[i] for i in ids if i in self.cast]
+            for q in sel: q.solve(GROUND)
+            xa, xb = min(q.x for q in sel), max(q.x for q in sel); fx = (xa + xb) / 2
+            top = min(q.j["head"][1] for q in sel); fy = (top + GROUND) / 2
+            z = max(1.5, min(2.3, W * .8 / ((xb - xa) + 300))) * (1 + .05 * prog); sy = 720
+        elif kind == "close":
+            ch = self.cast.get(next(iter(ids), None)) if ids else None
+            ch = ch or min(self.cast.values(), key=lambda q: abs(q.x - fx)) if self.cast else None
+            if ch:
+                ch.solve(GROUND); j = ch.j; sitting = ch.p.get("hp_f", 0) > 1.2
+                fx = (j["head"][0] * .6 + j["hip"][0] * .4); fy = (j["head"][1] * .55 + j["hip"][1] * .45)
+                z = min(2.7, 1.55 / max(.6, ch.R["h"]) * (1.15 if sitting else 1.)) * (1 + .05 * prog); sy = 700
+            else: fy, z, sy = GROUND, 2., 1255
+        elif kind == "wide":
+            fx, fy, z, sy = W / 2 + (fx - W / 2) * .25, GROUND, 1.0 * (1 + .03 * prog), 1250
+        else:
+            if ids is not None and len(self.cast) <= 3:          # المتوسطة تبين كل من في المشهد
+                xs = [q.x for q in self.cast.values()]; xa, xb = min(xs), max(xs); fx = (xa + xb) / 2
+            span = (xb - xa) + 420 * .7
+            z = max(1.3, min(1.85, W * .86 / span)) * (1 + .04 * prog); fy = GROUND; sy = 1250
+        fx += 14 * math.sin(t * .35 + self.t0)            # انجراف خفيف حتى لا تتجمد الصورة
+        fx = max(W / (2 * z) - 120, min(W - W / (2 * z) + 120, fx))
+        return fx, fy, z, sy
+
+    @staticmethod
+    def _apply(c, fx, fy, z, sy, d=1.):
+        zz = 1 + (z - 1) * d; xx = W / 2 + (fx - W / 2) * d
+        c.translate(W / 2, sy); c.scale(zz, zz); c.translate(-xx, -fy)
+
+    def draw(self, c, t, cam=True, show_diamond=True, shot=None):
         self.update(t)
-        c.save()
-        fx, fy = self.focus(t)
-        z = {"wide": 1.2, "medium": 1.5, "close": 1.8}.get(self.shot, 1.5)
-        z *= 1 + .05 * inout((t - self.t0) / max(.5, self.t1 - self.t0))        # دفع خفيف طول المشهد
-        if cam:
-            fx = max(W / (2 * z), min(W - W / (2 * z), fx))       # لا نخرج عن المسرح
-            self._cx = getattr(self, "_cx", fx); cx = fx
-            c.translate(W / 2, GROUND + 20); c.scale(z, z); c.translate(-cx, -(GROUND + 20))
-        self.background(c, t)
+        fx, fy, z, sy = self.camera(t, shot) if cam else (W / 2, GROUND, 1., GROUND)
+        c.save(); self._apply(c, fx, fy, z, sy, .82); self.background(c, t); c.restore()     # الخلفية تتحرك أبطأ: عمق
+        c.save(); self._apply(c, fx, fy, z, sy)
+        self.floor_props(c)
         for ch in sorted(self.cast.values(), key=lambda q: (q._busy, q.scale)):   # من يفعل الآن في الأمام
             ch.draw(c, GROUND)
         self.foreground(c, t)
         if show_diamond: self.diamond(c, t)
         c.restore()
+        if z < 2.: c.save(); self._apply(c, fx, fy, z, sy, 1.22); self.front_layer(c, t); c.restore()     # أشياء قريبة من الكاميرا
+        self.light(c, t)
+
+    def floor_props(self, c):
+        for x, pr in self.floor: pr.draw(c, x, GROUND - 4, 420)
+
+    def front_layer(self, c, t):
+        if self.place != "home": return
+        x, y = W + 40, GROUND + 140                       # نبتة في أصيص قرب الكاميرا
+        c.drawRRect(skia.RRect.MakeRectXY(skia.Rect(x - 70, y - 120, x + 70, y + 40), 16, 16), P(col(150, 96, 56)))
+        for k in range(7):
+            a = math.radians(-150 + k * 22 + 4 * math.sin(t + k)); L = 190 + 40 * (k % 2)
+            lf = skia.Path(); lf.moveTo(x, y - 110); lf.quadTo(x + L * .6 * math.cos(a) - 30, y - 110 + L * .6 * math.sin(a) - 40, x + L * math.cos(a), y - 110 + L * math.sin(a))
+            c.drawPath(lf, P(col(30, 110, 70) if k % 2 else col(22, 84, 56), Style=skia.Paint.kStroke_Style, StrokeWidth=26, StrokeCap=skia.Paint.kRound_Cap))
+
+    def light(self, c, t):
+        """ضوء ولون حسب الوقت، وتظليل الأطراف حتى تتجه العين للوسط."""
+        tint = {"day": (col(255, 236, 190), .05), "evening": (col(255, 150, 70), .12), "night": (col(30, 50, 110), .2)}.get(self.time)
+        c.drawRect(skia.Rect(0, 0, W, GROUND + 70), P(tint[0], tint[1]))
+        vg = skia.Paint(Shader=skia.GradientShader.MakeRadial((W / 2, 700), 900, [0x00000000, 0x66000000], [0.55, 1.0]))
+        c.drawRect(skia.Rect(0, 0, W, GROUND + 70), vg)
 
     def diamond(self, c, t):
         a = 1 - cl((t - self.t0 - 1.2) / .6)               # المعيّن يفتح المشهد ثم يختفي حتى لا يُحسب جزءًا من القصة

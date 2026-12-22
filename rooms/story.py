@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "cast"))
 from common import norm, sim, PROPHET
 from llm import ask_json, LOG
-from actions import ACTIONS, TARGET_ANCHORS
+from actions import ACTIONS, TARGET_ANCHORS, DISTRACT_ACTS, SAD_ACTS, TURN_ACTS, PAYOFF_ACTS
 from rig import ROLES, PROPS
 from stage import PLACES, TIMES
 
@@ -110,14 +110,20 @@ Hard rules:
 - Use ONLY these actions:
 {acts}
 - "target" is a cast id, or for walk_to/carry one of: {", ".join(TARGET_ANCHORS)}.
-- 3 to 6 scenes, 2 or 3 characters per scene, every scene has 1 to 4 beats. Each beat starts at a phrase of the quote ("at": the first 2-3 words of that phrase, copied exactly from the quote, in order). The first beat of the first scene starts at the first word.
-- Show a clear arc a viewer understands WITHOUT sound or text: situation -> problem or need -> action -> result (joy, growth, mercy).
+- 3 to 6 scenes, 2 or 3 characters per scene. Each beat starts at a phrase of the quote ("at": the first 2-3 words of that phrase, copied exactly from the quote, in order). The first beat of the first scene starts at the first word.
+- RHYTHM: a new beat every 5 to 9 words of the quote (about every 2 to 4 seconds). Never leave more than 10 words without a new beat. Nobody just stands there.
+- STORY WITH TENSION, like a short film people enjoy watching:
+  1. Setup: show the CAUSE the sheikh names (if he names distractions, show the phone or the television; if he names neglect, show it).
+  2. Try and fail: the one in need tries (show, tug, greet, walk_to) and gets no answer; then shows disappointment (let_down, sit_alone, regret).
+  3. Turning point: ONE clear moment where things change (notice, put_down the distraction, walk_to, help_up, open_door...). Name it in "turn".
+  4. Payoff that answers the opening: the same people, now close (sit_beside, teach, read, hug, pat_head, rejoice, dua, heart_light).
+- If the quote contrasts two things (for example "only food and drink" against "reforming the heart"), show that contrast visually: first the empty version (eat, a meal put down, still sad), then the real one (hug, heart_light).
+- "home" is the inside of a family living room (sofa, rug, window, television, door). Use evening or night for family scenes at home when it fits.
 - Each beat must visibly explain the words being said at that moment.
-- Prefer concrete props a viewer recognizes at once (meal = a plate of food, book = the Quran or a book, gift, seed_bag, can, cane).
-- When a character sits beside another, keep them seated for the following beats (read, dua, hug) so the image stays clear.
+- Prefer concrete props a viewer recognizes at once (phone = distraction, meal = a plate of food, book = the Quran or a school book, gift, cane).
+- When a character sits, keep them seated for the following beats (read, teach, dua, hug, nod) unless they stand up on purpose.
 - Pick roles that show the relationship at a glance: a son or daughter under 12 is "child", a parent is "man" or "mother", an old parent is "elder" or "grandmother".
-- At least two characters must interact (give, help_up, hug, kiss_head, sit_beside, walk_to a person) in at least two scenes; a story of one person alone is not clear without sound.
-- The silent viewer must see the contrast: first the wrong or the need, then the right action, then its good result.
+- At least two characters must interact in at least two scenes; a story of one person alone is not clear without sound.
 Return JSON only."""
 USER2 = f"""Quote (Arabic, the sheikh's words): {quote}
 Meaning: {meaning}
@@ -128,7 +134,8 @@ JSON format:
  "cast": [{{"id": "A", "role": "young", "label_ar": "الابن"}}],
  "scenes": [{{"at": "first words", "place": "home", "time": "day", "shot": "wide|medium|close",
    "setup": [{{"actor": "A", "x": 0.2, "facing": "right", "pose": "stand|sit|fallen", "prop": ""}}],
-   "beats": [{{"at": "first words of phrase", "actor": "A", "action": "walk_to", "target": "B", "prop": ""}}]}}]}}"""
+   "beats": [{{"at": "first words of phrase", "actor": "A", "action": "walk_to", "target": "B", "prop": ""}}]}}],
+ "turn": {{"scene": 1, "beat": 0}}}}"""
 
 
 def validate(sc):
@@ -173,6 +180,21 @@ def validate(sc):
             else: b["_w"] = p; last = p
     flat = [b for s in scenes for b in s.get("beats", [])]
     if flat and flat[0].get("_w", 1) > 2: err.append("the first beat must start at the first words")
+    # الإيقاع: لا أكثر من 10 كلمات بلا فعل جديد
+    ws = sorted(b["_w"] for b in flat if "_w" in b) + [len(words)]
+    gaps = [(a, b) for a, b in zip(ws, ws[1:]) if b - a > 11]
+    if gaps: err.append("too long without a new beat between words " + ", ".join(f"{a}-{b} ({' '.join(words[a:a + 3])}…)" for a, b in gaps[:4]) + ": add beats there (every 5-9 words)")
+    # التشويق: محاولة/خيبة قبل التحول، والتحول قبل الأثر
+    tr = sc.get("turn") or {}
+    try: tb = scenes[int(tr["scene"])]["beats"][int(tr["beat"])]; ti = flat.index(tb)
+    except Exception: tb = None; err.append('"turn" must point to an existing beat: {"scene": i, "beat": j}')
+    if tb is not None:
+        if tb.get("action") not in TURN_ACTS: err.append(f"the turn beat must be one of: {', '.join(sorted(TURN_ACTS))}")
+        before, after = flat[:ti], flat[ti + 1:]
+        if not any(b.get("action") in SAD_ACTS for b in before): err.append("before the turn, show disappointment or need (" + ", ".join(sorted(SAD_ACTS)) + ")")
+        if not any(b.get("action") in DISTRACT_ACTS | {"show", "tug", "greet"} | SAD_ACTS for b in before[:max(1, len(before) // 2 + 1)]): err.append("open with the cause or the problem (a distraction, neglect or need)")
+        if not any(b.get("action") in PAYOFF_ACTS for b in after): err.append("after the turn, end with a payoff that answers the opening (" + ", ".join(sorted(PAYOFF_ACTS)) + ")")
+        if ti < 2: err.append("the turn comes too early: first show the cause and a failed try")
     return err
 
 

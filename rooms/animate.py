@@ -8,11 +8,12 @@ import numpy as np, skia, uharfbuzz as hb
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "cast"))
 from llm import CFG
 from stage import Scene, W, H, GROUND, P, blur
-from actions import ACTIONS, Beat, cl, ease, inout
+from actions import ACTIONS, Beat, cl, ease, inout, CLOSE_ACTS, WIDE_ACTS
 from rig import GOLD, GOLD_L, CREAM, col
 
 work, OUT = sys.argv[1], sys.argv[2]; os.makedirs(OUT, exist_ok=True)
 KEY = "--keyframes" in sys.argv; CLIP = sys.argv[sys.argv.index("--clip") + 1: sys.argv.index("--clip") + 3] if "--clip" in sys.argv else None
+if CLIP and CLIP[0] == "auto": CLIP = ["auto"]
 st = json.load(open(os.path.join(work, "story.json"))); SC = json.load(open(os.path.join(work, "scenario.json")))
 FPS = CFG["video"]["fps"]; END = st["durationMs"] / 1000.
 S0 = st["sentences"][0]; WORDS = [w for s in st["sentences"] for w in s["words"]]
@@ -34,6 +35,42 @@ for i, s in enumerate(raw):
         e = min(t1 - .15, max(bt + .9, min(bt + dur * 1.25, max(nxt + .5, bt + dur * .7))))
         sc.beats.append(Beat(b["actor"], a, bt, e, b.get("target") or None, b.get("prop") or None))
     scenes.append(sc)
+
+# ── المخرج: لقطة جديدة كل 2 إلى 4 ثواني (عامة / متوسطة / قريبة) حسب الفعل، ولقطة رد فعل للطرف الآخر ──
+NEXT = {"wide": "medium", "medium": "close", "close": "medium"}
+def plan(sc):
+    shots = []; bl = sorted(sc.beats, key=lambda b: b.t0)
+    cuts = [sc.t0] + [b.t0 - .1 for b in bl[1:] if b.t0 - .1 > sc.t0 + .3] + [sc.t1]
+    pts = sorted(set(round(x, 2) for x in cuts))
+    for a, b_ in zip(pts, pts[1:]):
+        live = [b for b in bl if b.t0 - .15 <= a + .2] or bl[:1]; beat = live[-1] if live else None
+        kind = "close" if beat and beat.action in CLOSE_ACTS else "wide" if beat and beat.action in WIDE_ACTS else "medium"
+        if not shots and kind == "close": kind = "medium"           # كل مشهد يبدأ بلقطة تبين المكان والناس
+        ids = {beat.actor} if beat else set()
+        if beat and beat.target in sc.cast and beat.target != beat.actor: ids.add(beat.target)   # فعل نحو شخص: الزوج في الصورة
+        t = a
+        while b_ - t > 3.6:                                        # فعل طويل: نقطع إلى لقطة أخرى (رد فعل الآخر أو زاوية أوسع)
+            m = t + min(3.2, (b_ - t) / 2)
+            shots.append({"t0": t, "t1": m, "kind": kind, "ids": set(ids)})
+            other = [k for k in sc.cast if k not in ids]
+            if kind == "close" and beat and beat.target in sc.cast and beat.target not in ids: ids = {beat.target}
+            elif kind == "close" and other: ids = {other[0]}
+            elif kind == "close": kind = "medium"; ids = set(sc.cast)
+            else: kind = NEXT[kind]
+            t = m
+        if shots and shots[-1]["kind"] == kind and shots[-1]["ids"] == ids and kind != "wide": kind = NEXT[kind]
+        shots.append({"t0": t, "t1": b_, "kind": kind, "ids": ids})
+    merged = []
+    for sh in shots:                                               # لا لقطة أقصر من ثانية
+        if merged and sh["t1"] - sh["t0"] < 1.0: merged[-1]["t1"] = sh["t1"]
+        else: merged.append(sh)
+    return merged
+for sc in scenes: sc.shots = plan(sc)
+def shot_at(sc, t): return next((x for x in sc.shots if x["t0"] <= t < x["t1"]), sc.shots[-1] if sc.shots else None)
+TURN = None
+_tb = SC.get("turn") or {}
+try: TURN = scenes[int(_tb["scene"])].beats[int(_tb["beat"])]
+except Exception: TURN = next((b for s in scenes for b in s.beats if b.action == "notice"), None)
 
 # ── الكتابة ──
 FD = os.path.join(os.path.dirname(HERE), "fonts")
@@ -113,7 +150,7 @@ def outro(c, t):
 def frame(c, t, captions=True):
     i = max(0, next((k for k, s in enumerate(scenes) if t < s.t1), len(scenes) - 1))
     s = scenes[i]
-    s.draw(c, max(s.t0, min(t, s.t1)), show_diamond=captions)
+    tt = max(s.t0, min(t, s.t1)); s.draw(c, tt, show_diamond=captions, shot=shot_at(s, tt))
     # انتقال: المعيّن يكبر ثم يفتح على المشهد التالي
     if i + 1 < len(scenes) and t > s.t1 - .35:
         k = (t - (s.t1 - .35)) / .35; r = 40 + 1400 * ease(k) ** 2
@@ -132,6 +169,9 @@ def render_at(t, captions=True):
 if KEY:
     allb = sorted((b for s in scenes for b in s.beats), key=lambda b: b.t0)
     pick = [allb[round(k * (len(allb) - 1) / 5)] for k in range(min(6, len(allb)))] if allb else []
+    if TURN and TURN not in pick and pick:          # لحظة التحول لازم تكون في اللقطات
+        j = min(range(len(pick)), key=lambda k: abs(pick[k].t0 - TURN.t0) if 0 < k < len(pick) - 1 else 1e9); pick[j] = TURN
+    pick = sorted(pick, key=lambda b: b.t0)
     seen = []
     for n, b in enumerate(pick):
         t = b.t0 + (b.t1 - b.t0) * .7
@@ -157,6 +197,8 @@ aud = os.path.join(work, "mix.wav")
 with wave.open(aud, "wb") as w:
     w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((mix[:int(END * SR)] * 32767).astype(np.int16).tobytes())
 
+if CLIP == ["auto"]:          # مقطع المراجعة: من الملهي إلى بعد لحظة التحول
+    te = (TURN.t1 + 1.6) if TURN else 12.; CLIP = [max(.3, te - 15.), te]
 t_a, t_b = (float(CLIP[0]), float(CLIP[1])) if CLIP else (0., END)
 video = os.path.join(OUT, "clip.mp4" if CLIP else "video.mp4")
 kbps = int(min(2600, (CFG["video"]["maxMB"] * 8 * 1024 * .92 / max(1, t_b - t_a)) - 128))
