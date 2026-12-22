@@ -54,7 +54,7 @@ for n, c in enumerate(CH["sentences"]):
                 "absMs": [s0, s1], "noPeople": bool(PROPHET.search(" ".join(norm(y["w"]) for y in span)))})
     print(f"  {c['role']:5} {round((en - st) / 1000, 1)}ث سُمع {heard}/{len(span)}")
 
-if len(out) < 2: sys.exit("السيناريو فشل: أقل من جملتين")
+if len(out) < min(2, len(CH["sentences"])): sys.exit("السيناريو فشل: لا جمل صالحة")
 rank = {"hook": 0, "story": 1, "close": 2}
 out.sort(key=lambda s: rank.get(s["role"], 1))          # ترتيب مستقر: داخل كل دور كما اختار النموذج
 gap = V["gapMs"]

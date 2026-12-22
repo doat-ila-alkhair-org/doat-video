@@ -46,7 +46,7 @@ else:
         listing.append(block)
     SYS = """أنت مخرج فيديو دعوي قصير (30 إلى 45 ثانية) يرسم قصة بشخصيات مسطحة بلا وجوه تشرح فائدة واحدة من كلام الشيخ.
 اختر فائدة واحدة يمكن رسم معناها بأفعال يومية تُرى (برّ، عطاء، زرع، مساعدة، زيارة، صلة، ندم وتوبة، سعي...).
-ثم انقل من التفريغ مقطعًا متصلًا من كلام الشيخ يشرح هذه الفائدة، حرفيًا كما هو، بين 55 و110 كلمة (نحو 30 إلى 45 ثانية).
+ثم انقل من التفريغ مقطعًا متصلًا من كلام الشيخ يشرح هذه الفائدة، حرفيًا كما هو، بين 45 و72 كلمة (الشيخ يقرأ نحو كلمة ونصف في الثانية، فهذا 30 إلى 45 ثانية).
 تجنب ما لا يُرسم إلا بتصوير النبي ﷺ أو الصحابة أو الأنبياء أو الملائكة، وتجنب ما لا يُرى (أحكام مجردة، أسماء، أسانيد).
 أعد JSON فقط."""
     USER = ("الدرس: " + L["title"] + "\n" + "\n\n".join(listing) + """
@@ -61,7 +61,9 @@ else:
     loc = find(str(res.get("quote", "")), ids)
     if not loc: sys.exit("المقطع غير موجود حرفيًا في التفريغ")
     words, score = loc; meaning = str(res.get("meaning", ""))[:200]
-    if not 40 <= len(words) <= 130: sys.exit(f"طول المقطع {len(words)} كلمة خارج الحد")
+    if len(words) > 80:      # أطول من 45 ثانية تقريبًا: نقص عند آخر علامة وقف قبل الكلمة 75
+        cut = max([k for k in range(40, 76) if re.search(r"[.!؟?،]$", words[k - 1])] or [72]); words = words[:cut]
+    if len(words) < 35: sys.exit(f"طول المقطع {len(words)} كلمة أقصر من الحد")
     CH = {"provider": who, "title": meaning, "sentences": [{"segIds": ids, "words": words, "match": round(score, 3), "role": "story",
           "meaning": meaning, "metaphor": "", "prompt": "", "motion": "push_in", "sfx": "none", "shots": []}],
           "benefitId": res.get("benefit_id"), "log": LOG[-10:]}
