@@ -183,11 +183,12 @@ class Scene:
         self.update(t)
         c.save()
         fx, fy = self.focus(t)
-        z = {"wide": 1.05, "medium": 1.28, "close": 1.5}.get(self.shot, 1.28)
+        z = {"wide": 1.2, "medium": 1.5, "close": 1.8}.get(self.shot, 1.5)
         z *= 1 + .05 * inout((t - self.t0) / max(.5, self.t1 - self.t0))        # دفع خفيف طول المشهد
         if cam:
-            cx = W / 2 + (fx - W / 2) * .35
-            c.translate(W / 2, GROUND - 200); c.scale(z, z); c.translate(-cx, -(GROUND - 200))
+            fx = max(W / (2 * z), min(W - W / (2 * z), fx))       # لا نخرج عن المسرح
+            self._cx = getattr(self, "_cx", fx); cx = fx
+            c.translate(W / 2, GROUND + 20); c.scale(z, z); c.translate(-cx, -(GROUND + 20))
         self.background(c, t)
         for ch in sorted(self.cast.values(), key=lambda q: (q._busy, q.scale)):   # من يفعل الآن في الأمام
             ch.draw(c, GROUND)

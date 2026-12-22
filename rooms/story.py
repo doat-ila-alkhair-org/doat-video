@@ -45,7 +45,9 @@ else:
         if sum(len(x.split()) for x in listing) + len(block.split()) > budget: break
         listing.append(block)
     SYS = """أنت مخرج فيديو دعوي قصير (30 إلى 45 ثانية) يرسم قصة بشخصيات مسطحة بلا وجوه تشرح فائدة واحدة من كلام الشيخ.
-اختر فائدة واحدة يمكن رسم معناها بأفعال يومية تُرى (برّ، عطاء، زرع، مساعدة، زيارة، صلة، ندم وتوبة، سعي...).
+اختر فائدة واحدة يمكن رسم معناها بأفعال يومية تُرى بين أشخاص (برّ الوالدين، تربية الأبناء، العطاء، مساعدة محتاج، زيارة، صلة الرحم، ندم وتوبة...).
+رتّب الفوائد بهذا الميزان واختر الأعلى: (١) فيها أشخاص يتعاملون مع بعض، (٢) فيها قبل وبعد واضح يُرى، (٣) لا تقوم على مجرد معنى زمني أو حكم أو اسم.
+تجنب الفوائد التي معناها مواسم أو أشهر أو أوقات، أو أحكام فقهية مجردة، أو أسانيد وتراجم.
 ثم انقل من التفريغ مقطعًا متصلًا من كلام الشيخ يشرح هذه الفائدة، حرفيًا كما هو، مدته بين 32 و45 ثانية (مدة كل مقطع مكتوبة بجانب رقمه: [رقم | ثوانٍ]).
 تجنب ما لا يُرسم إلا بتصوير النبي ﷺ أو الصحابة أو الأنبياء أو الملائكة، وتجنب ما لا يُرى (أحكام مجردة، أسماء، أسانيد).
 أعد JSON فقط."""
@@ -92,6 +94,8 @@ Hard rules:
 - Each beat must visibly explain the words being said at that moment.
 - Prefer concrete props a viewer recognizes at once (meal = a plate of food, book = the Quran or a book, gift, seed_bag, can, cane).
 - When a character sits beside another, keep them seated for the following beats (read, dua, hug) so the image stays clear.
+- At least two characters must interact (give, help_up, hug, kiss_head, sit_beside, walk_to a person) in at least two scenes; a story of one person alone is not clear without sound.
+- The silent viewer must see the contrast: first the wrong or the need, then the right action, then its good result.
 Return JSON only."""
 USER2 = f"""Quote (Arabic, the sheikh's words): {quote}
 Meaning: {meaning}

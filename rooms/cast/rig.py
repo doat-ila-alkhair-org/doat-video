@@ -135,7 +135,7 @@ class Prop:
     def draw(self, c, x, y, s, alpha=1.):
         def P(color, a=1., **kw):
             q = skia.Paint(AntiAlias=True, Color=color, **kw); q.setAlphaf(alpha * a); return q
-        k = self.kind; u = .06 * s
+        k = self.kind; u = .085 * s
         if k == "gift":
             c.drawRect(skia.Rect(x - u, y - u * 1.6, x + u, y + u * .2), P(col(190, 60, 50)))
             c.drawRect(skia.Rect(x - u * .18, y - u * 1.6, x + u * .18, y + u * .2), P(GOLD))
