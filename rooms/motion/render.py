@@ -50,153 +50,286 @@ def prog(meaning, t, subj=None, dur=None):
     d = dur or max(.6, b["t1"] - b["t"]); return cl((t - b["t"]) / d)
 
 # ── العالم ثلاثي الأبعاد والكاميرا ──
-F = 1000.
+# ثلاثة ألوان فقط مع الأسود والأبيض: الذهبي (القلب)، الكريمي (الوالد)، البارد (الملهيات). أخضر الهوية في الضباب.
+F = 1000.; CY = SH * .56
 rnd = random.Random(7)
-STARS = [(rnd.uniform(-3500, 3500), rnd.uniform(-3500, 3500), rnd.uniform(-600, 5000), rnd.random()) for _ in range(520)]
-CHILD, PARENT = np.array([0., 170., 0.]), np.array([0., -300., 0.])
+STARS = [(rnd.uniform(-4000, 4000), rnd.uniform(-4000, 4000), rnd.uniform(800, 6000), rnd.random()) for _ in range(420)]
+DUST = [(rnd.uniform(-1600, 1600), rnd.uniform(-1500, 1500), rnd.uniform(-900, 700), rnd.random()) for _ in range(90)]
+HP, HC = np.array([-210., -150., 0.]), np.array([170., 40., 0.])          # قلب الوالد وقلب الولد (في الصدر)
+FIG_P, FIG_C = 640., 400.                                                    # طول الشخصين
 NET = []
-for i in range(44):     # أسر كثيرة تظهر عند الابتعاد
-    x, y, z = rnd.uniform(-1700, 1700), rnd.uniform(-1900, 1900), rnd.uniform(-200, 1400)
-    if abs(x) < 420 and abs(y) < 650: x += 900 * (1 if x >= 0 else -1)
-    NET.append((np.array([x, y + 170, z]), np.array([x + rnd.uniform(-60, 60), y - 170, z]), rnd.random() < .3))
-SPARKS = [(rnd.uniform(0, 2 * math.pi), rnd.uniform(.6, 1.4), rnd.uniform(.5, 1.6), rnd.random()) for _ in range(70)]
-GRAINS = [(rnd.uniform(0, 2 * math.pi), rnd.uniform(.2, 1.)) for _ in range(90)]
-DARKS = [(rnd.uniform(0, 2 * math.pi), rnd.uniform(.8, 1.3), rnd.uniform(.4, 1.)) for _ in range(40)]
+for i in range(40):
+    x, y, z = rnd.uniform(-2300, 2300), rnd.uniform(-1500, 1700), rnd.uniform(-300, 1600)
+    if abs(x) < 650 and abs(y) < 700: x += 1100 * (1 if x >= 0 else -1)
+    NET.append((np.array([x, y, z]), rnd.random() < .3, rnd.uniform(.85, 1.1)))
+SPARKS = [(rnd.uniform(0, 2 * math.pi), rnd.uniform(.6, 1.4), rnd.uniform(.5, 1.6), rnd.random(), rnd.random()) for _ in range(90)]
+GRAINS = [(rnd.uniform(0, 2 * math.pi), rnd.random(), rnd.uniform(.86, 1.0)) for _ in range(260)]
+DARKS = [(rnd.uniform(0, 2 * math.pi), rnd.uniform(.8, 1.3), rnd.uniform(.4, 1.)) for _ in range(44)]
+WALL = [(rnd.uniform(0, 2 * math.pi), rnd.uniform(.5, 1.)) for _ in range(14)]
+
+def spring(x):          # منحنى نابض: يتجاوز قليلًا ثم يستقر
+    x = cl(x); return 1 - math.exp(-6 * x) * math.cos(9 * x) if x < 1 else 1.
+
+def last_of(kinds, t):
+    c = [b for b in BEATS if b["meaning"] in kinds and b["t"] <= t]; return c[-1] if c else None
+
+def mode(t):
+    """outside: نشوف الشخصين والكون؛ inside: داخل قلب الولد. والانتقال (0..1) يمر عبر وجه الجوهرة."""
+    b = last_of(("dive", "pull_out", "guard", "hold"), t)
+    if not b: return "outside", 0., None
+    if b["meaning"] == "dive":
+        k = cl((t - b["t"]) / 1.3); return ("dive", k, b) if k < 1 else ("inside", 1., b)
+    if b["meaning"] in ("pull_out", "guard", "hold"):
+        prev = last_of(("dive",), b["t"] - .01); was_in = prev is not None and (last_of(("pull_out", "guard", "hold"), b["t"] - .01) or {"t": -1})["t"] < prev["t"]
+        k = cl((t - b["t"]) / .9)
+        if was_in and k < 1: return "exit", k, b
+        return "outside", 1., b
+    return "outside", 0., b
 
 def camera(t):
-    """الكاميرا: تقترب ببطء، تغوص، تبتعد بعيدًا، ترجع. كلها من المعاني."""
-    cx, cy, cz = 0., -40., -1000.
-    cz += 120 * ss(t / 6.)                                         # اقتراب بطيء في البداية
-    d = since("dive", None, t)
-    if d:
-        tgt = CHILD if d.get("subject", "child") == "child" else PARENT
-        k = ss((t - d["t"]) / min(2.6, max(1., d["t1"] - d["t"])))
-        ty_ = tgt[1] - (150 if since("approach", None, t) else 0)       # الزوج مع بعض في الصورة بعد ما يقرب
-        cx += (tgt[0] - cx) * k; cy += (ty_ - cy) * k * .9; cz += (-380 - cz) * k
-    p = since("pull_out", None, t)
-    if p and (not d or p["t"] > d["t"]):
-        k = ss((t - p["t"]) / 2.4); cz = cz + (-2700 - cz) * k; cy += (0 - cy) * k
-        nxt = [b for b in BEATS if b["t"] > p["t"] and b["meaning"] in ("dive", "feed_shell", "ignite")]
-        if nxt:     # يرجع يغوص للأسرة نفسها
-            k2 = ss((t - nxt[0]["t"]) / 1.6); cz = cz + (-560 - cz) * k2; cy += (60 - cy) * k2; cx *= (1 - k2)
-    h = since("hold", None, t)
-    if h: k = ss((t - h["t"]) / 3.); cz += (-900 - cz) * k * .6
-    cx += 18 * math.sin(t * .31); cy += 12 * math.sin(t * .23)     # تنفّس الكاميرا
+    cx, cy, cz = 0., -60., -1250.
+    cz += 150 * ss(t / 6.)
+    md, k, b = mode(t)
+    p = last_of(("pull_out",), t); g = last_of(("guard", "hold"), t)
+    if md in ("outside", "exit") and p and (not g or g["t"] < p["t"]):
+        kk = ss((t - p["t"]) / 2.6); cz += (-3000 - cz) * kk; cy += (40 - cy) * kk
+    if md in ("outside", "exit") and g:
+        kk = ss((t - g["t"]) / 3.); cz = -720 - 380 * kk; cy = -20; cx = -20
+    if md == "dive":
+        tgt = HC; e = k ** 1.6
+        cx += (tgt[0] - cx) * ss(k * 1.4); cy += (tgt[1] - cy) * ss(k * 1.4); cz += (tgt[2] - 14 - cz) * e
+    cx += 16 * math.sin(t * .31); cy += 10 * math.sin(t * .23)
     return cx, cy, cz
 
 def proj(p, cam):
     cx, cy, cz = cam; dz = p[2] - cz
-    if dz < 30: return None
-    s = F / dz; return W / 2 + (p[0] - cx) * s, SH * .5 + (p[1] - cy) * s, s
+    if dz < 20: return None
+    s = F / dz; return W / 2 + (p[0] - cx) * s, CY + (p[1] - cy) * s, s
 
-def diamond(c, x, y, r, color, a, core=None, shell=0.):
-    d = skia.Path(); d.moveTo(x, y - r * 1.25); d.lineTo(x + r, y); d.lineTo(x, y + r * 1.25); d.lineTo(x - r, y); d.close()
-    c.drawPath(d, P(color, a))
-    if shell > 0: c.drawPath(d, P(col(222, 180, 96), a * cl(shell), Style=skia.Paint.kStroke_Style, StrokeWidth=r * .28 * shell))
-    hpath = skia.Path(); hpath.moveTo(x, y - r * 1.25); hpath.lineTo(x + r, y); hpath.lineTo(x, y); hpath.close()
-    c.drawPath(hpath, P(0xFFFFFFFF, a * .35))
-    if core is not None:
-        k = r * .45; cd = skia.Path(); cd.moveTo(x, y - k * 1.25); cd.lineTo(x + k, y); cd.lineTo(x, y + k * 1.25); cd.lineTo(x - k, y); cd.close()
-        c.drawPath(cd, P(col(20, 40, 34) if core < .5 else GOLD_L, a * (abs(core - .5) * 2)))
+LIGHT = (-.6, -.8)       # الضوء الرئيسي من فوق يسار
+def gem(c, x, y, r, base, a, inner=.5, crust=0., dark_core=0.):
+    """جوهرة بأوجه مضاءة: كل وجه لونه حسب اتجاهه للضوء، ضوء داخلي، حافة مضيئة، بريق."""
+    if r < .5 or a <= 0: return
+    br, bg, bb = (base >> 16) & 255, (base >> 8) & 255, base & 255
+    top, rt, bot, lf = (x, y - r * 1.3), (x + r, y), (x, y + r * 1.3), (x - r, y)
+    mid = (x - r * .12, y - r * .18)
+    facets = [(top, rt, mid), (rt, bot, mid), (bot, lf, mid), (lf, top, mid)]
+    c.drawCircle(x, y, r * 2.4, glow(base, .22 * a * (.4 + inner), r * 1.1))
+    for (p1, p2, p3) in facets:
+        nx_, ny_ = (p1[0] + p2[0] + p3[0]) / 3 - x, (p1[1] + p2[1] + p3[1]) / 3 - y
+        d = math.hypot(nx_, ny_) or 1; lam = .55 + .45 * (-(nx_ / d) * LIGHT[0] - (ny_ / d) * LIGHT[1])
+        lam *= (1 - .65 * dark_core)
+        fc = col(int(min(255, br * lam + 30 * inner)), int(min(255, bg * lam + 22 * inner)), int(min(255, bb * lam + 10 * inner)))
+        fp = skia.Path(); fp.moveTo(*p1); fp.lineTo(*p2); fp.lineTo(*p3); fp.close(); c.drawPath(fp, P(fc, a))
+    cr = r * .38 * (.6 + inner)                                    # الضوء الداخلي يبان عبر الأوجه
+    c.drawCircle(mid[0], mid[1], cr, glow(col(255, 244, 210), a * inner * (1 - dark_core), cr * .8))
+    outline = skia.Path(); outline.moveTo(*top); outline.lineTo(*rt); outline.lineTo(*bot); outline.lineTo(*lf); outline.close()
+    c.drawPath(outline, P(col(255, 246, 220), a * .7, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1, r * .05)))   # حافة (rim)
+    for (p1, p2) in ((top, mid), (rt, mid), (bot, mid), (lf, mid)):
+        c.drawLine(*p1, *p2, P(0xFFFFFFFF, a * .25, Style=skia.Paint.kStroke_Style, StrokeWidth=max(.8, r * .025)))
+    c.drawLine(x - r * .45, y - r * .55, x - r * .15, y - r * .95, P(0xFFFFFFFF, a * .8, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1, r * .07), StrokeCap=skia.Paint.kRound_Cap))
+    if crust > 0:
+        c.drawPath(outline, P(col(190, 140, 70), a * cl(crust), Style=skia.Paint.kStroke_Style, StrokeWidth=r * .35 * crust))
+
+def figure(c, hx, hy, h, color, a, bow=0., lean=0., arm=0.):
+    """إنسان من نور بلا ملامح: رأس صغير، رقبة، كتفان مدوّران، ذراعان منفصلتان، ثوب ينزل ويتلاشى قبل القدمين.
+    جسم شفاف بحافة مضيئة (rim) وضوء داخلي حول القلب."""
+    if a <= 0 or h < 4: return
+    x0 = hx + lean * h * .05; sh_y = hy - h * .17
+    hx_, hy_ = x0 + bow * h * .06, hy - h * .305 + bow * h * .045; r = h * .062
+    body = skia.Path()
+    body.moveTo(x0 - h * .035, sh_y - h * .035)                                             # الرقبة
+    body.cubicTo(x0 - h * .06, sh_y - h * .02, x0 - h * .13, sh_y - h * .02, x0 - h * .135, sh_y + h * .03)   # الكتف
+    body.cubicTo(x0 - h * .13, hy + h * .08, x0 - h * .11, hy + h * .18, x0 - h * .1, hy + h * .26)          # الجنب والخصر
+    body.cubicTo(x0 - h * .12, hy + h * .4, x0 - h * .15, hy + h * .52, x0 - h * .16, hy + h * .6)           # الثوب
+    body.lineTo(x0 + h * .16, hy + h * .6)
+    body.cubicTo(x0 + h * .15, hy + h * .52, x0 + h * .12, hy + h * .4, x0 + h * .1, hy + h * .26)
+    body.cubicTo(x0 + h * .11, hy + h * .18, x0 + h * .13, hy + h * .08, x0 + h * .135, sh_y + h * .03)
+    body.cubicTo(x0 + h * .13, sh_y - h * .02, x0 + h * .06, sh_y - h * .02, x0 + h * .035, sh_y - h * .035); body.close()
+    fade = skia.GradientShader.MakeLinear([(0, sh_y), (0, hy + h * .6)], [color, color & 0x00FFFFFF], [.35, 1.])
+    q = skia.Paint(AntiAlias=True, Shader=fade); q.setAlphaf(cl(a * .26)); c.drawPath(body, q)
+    c.drawCircle(hx, hy, h * .16, glow(color, a * .18, h * .08))                               # ضوء داخلي حول القلب
+    rim = skia.Paint(AntiAlias=True, Shader=fade, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1.2, h * .007)); rim.setAlphaf(cl(a * .9)); c.drawPath(body, rim)
+    rg = skia.Paint(AntiAlias=True, Shader=fade, Style=skia.Paint.kStroke_Style, StrokeWidth=max(2, h * .02)); rg.setAlphaf(cl(a * .3)); rg.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, h * .012)); c.drawPath(body, rg)
+    for sgn in (-1, 1):                                                                        # الذراعان: خطوط نور على الجنبين
+        ap = skia.Path(); ap.moveTo(x0 + sgn * h * .125, sh_y + h * .04); ap.cubicTo(x0 + sgn * h * .155, hy + h * .02, x0 + sgn * h * .15, hy + h * .14, x0 + sgn * h * .135, hy + h * .22)
+        c.drawPath(ap, P(color, a * .55, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1, h * .012), StrokeCap=skia.Paint.kRound_Cap))
+    c.drawCircle(hx_, hy_, r, P(color, a * .3)); c.drawCircle(hx_, hy_, r, P(color, a * .9, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1.2, h * .007)))
+    c.drawCircle(hx_, hy_, r * 1.1, glow(color, a * .25, r * .5))
+
+def embrace_arm(c, pp, pc, a):
+    """ذراع الوالد من كتفه تلفّ كتفي الولد."""
+    hP, hC = FIG_P * pp[2], FIG_C * pc[2]
+    s0 = (pp[0] + hP * .12, pp[1] - hP * .15); e0 = (pc[0] + hC * .12, pc[1] - hC * .14)
+    ap = skia.Path(); ap.moveTo(*s0); ap.cubicTo(s0[0] + hP * .12, s0[1] - hP * .02, e0[0] - hC * .05, e0[1] - hC * .16, *e0)
+    c.drawPath(ap, P(CREAM, a * .85, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1.5, hP * .018), StrokeCap=skia.Paint.kRound_Cap))
+    c.drawPath(ap, glow(CREAM, a * .3, hP * .012))
+
+def outside(c, t, cam, S):
+    for (x, y, z, k) in STARS:
+        pr = proj((x, y, z), cam)
+        if pr and -10 < pr[0] < W + 10 and -10 < pr[1] < SH + 10: c.drawCircle(pr[0], pr[1], max(.5, 2.2 * pr[2]), P(CREAM, (.15 + .4 * k)))
+    # ضباب أخضر عميق (هوية دُعاة)
+    for k, (fx, fy, fr) in enumerate(((.3, .7, 700), (.75, .35, 600), (.5, .95, 900))):
+        c.drawCircle(W * fx + 40 * math.sin(t * .1 + k), SH * fy, fr, glow(col(10, 70, 56), .22, 260))
+    # أسر كثيرة عند الابتعاد
+    if S["net"] > 0:
+        for pos, lit, sc_ in NET:
+            pa, pb = proj(pos + np.array([-90 * sc_, -40, 0]), cam), proj(pos + np.array([90 * sc_, 60, 0]), cam)
+            if not pa or not pb: continue
+            al = S["net"] * min(1, pa[2] * 2.2)
+            figure(c, pa[0], pa[1], FIG_P * sc_ * pa[2], CREAM, al * (.8 if lit else .35))
+            figure(c, pb[0], pb[1], FIG_C * sc_ * pb[2], GOLD_L, al * (.8 if lit else .35))
+            th = skia.Path(); th.moveTo(pa[0], pa[1]); th.quadTo((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2 + 30 * pa[2], pb[0], pb[1])
+            c.drawPath(th, P(GOLD if lit else col(80, 90, 90), al * (.9 if lit else .4), Style=skia.Paint.kStroke_Style, StrokeWidth=max(1, 5 * pa[2]),
+                             PathEffect=None if lit else skia.DashPathEffect.Make([10 * pa[2] + 2, 14 * pa[2] + 2], 0)))
+            gem(c, pa[0], pa[1], 22 * pa[2] * sc_, CREAM, al, inner=.8 if lit else .2)
+            gem(c, pb[0], pb[1], 18 * pb[2] * sc_, GOLD, al, inner=.9 if lit else .15, dark_core=0 if lit else .6)
+    # الوالد يتجر على مراحل، ثم يتحرر ويقرب
+    drag = S["drag"]; app = S["approach"]
+    hp = HP + np.array([-330 * drag, 30 * drag, 120 * drag]) * (1 - app) + np.array([170, 60, 0]) * app
+    pp, pc = proj(hp, cam), proj(HC, cam)
+    fig_a = S["figs"]
+    if pc: fig_a *= cl((2.2 - pc[2]) / 1.2)                     # نقرب للقلب: الجسم يتلاشى والجوهرة تبقى
+    if pp and S["parent_a"] > 0: figure(c, pp[0], pp[1], FIG_P * pp[2], CREAM, S["parent_a"] * fig_a, bow=S["bow"])
+    if pc and S["child_a"] > 0: figure(c, pc[0], pc[1], FIG_C * pc[2], GOLD_L, S["child_a"] * fig_a * (.6 + .4 * (1 - S["dim"])), bow=.6 * S["dim"])
+    if pp and pc and S["embrace"] > 0: embrace_arm(c, pp, pc, S["embrace"] * fig_a)
+    # الخيط: يُرسم كخط فقط (لا تعبئة)، يشدّ ويرتعش ويكاد ينقطع
+    if pc and pp and S["thread"] > 0:
+        strain = S["strain"]
+        mx, my = (pc[0] + pp[0]) / 2, (pc[1] + pp[1]) / 2 + (60 - 55 * strain) * pc[2]
+        vib = strain * 10 * pc[2] * math.sin(t * 38)
+        th = skia.Path(); th.moveTo(*pp[:2]); th.quadTo(mx, my + vib, *pc[:2])
+        wdt = max(1., (1.5 + 6 * S["thread"]) * (1 - .7 * strain) * pc[2])
+        eff = skia.DashPathEffect.Make([60 * pc[2], 6 * pc[2] * strain * (1 + math.sin(t * 17))], 0) if strain > .55 else None
+        gp = P(GOLD_L, .3 * S["thread"], Style=skia.Paint.kStroke_Style, StrokeWidth=wdt * 4, PathEffect=eff); gp.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, wdt * 2))
+        c.drawPath(th, gp)
+        c.drawPath(th, P(GOLD, S["thread"], Style=skia.Paint.kStroke_Style, StrokeWidth=wdt, StrokeCap=skia.Paint.kRound_Cap, PathEffect=eff))
+        if S["pulse_t"] >= 0 and S["mode"] == "outside":
+            for k in range(3):
+                u = (S["pulse_t"] * .7 - k * .33) % 1.
+                qx = (1 - u) ** 2 * pp[0] + 2 * (1 - u) * u * mx + u * u * pc[0]; qy = (1 - u) ** 2 * pp[1] + 2 * (1 - u) * u * my + u * u * pc[1]
+                c.drawCircle(qx, qy, 18 * pc[2], glow(col(255, 240, 200), .9, 8 * pc[2])); c.drawCircle(qx, qy, 6 * pc[2], P(col(255, 248, 225)))
+    # الشرارات (الشاشات) تتكاثر حول رأس الوالد ويديه
+    if pp and (S["distract"] > 0 or 0 < S["scatter"] < 1):
+        n = int(15 + 75 * S["swarm"])
+        for i, (a0, rr, sp, k, zz) in enumerate(SPARKS[:n]):
+            ang = a0 + t * sp * 1.6; R = (90 + 130 * rr) * (1 + 7 * S["scatter"] ** 1.4)
+            x = hp[0] + math.cos(ang) * R * 1.2; y = hp[1] - 140 + math.sin(ang) * R * .6; z = hp[2] + (zz - .5) * 300
+            pr = proj((x, y, z), cam)
+            if not pr: continue
+            a = (S["distract"] if S["scatter"] == 0 else (1 - S["scatter"])) * (.45 + .55 * k)
+            w_, h_ = 6 * pr[2], 10 * pr[2]; tx_, ty_ = -math.sin(ang) * 30 * pr[2], math.cos(ang) * 16 * pr[2]
+            c.drawLine(pr[0], pr[1], pr[0] - tx_, pr[1] - ty_, P(COLD, a * .3, Style=skia.Paint.kStroke_Style, StrokeWidth=2.5 * pr[2], StrokeCap=skia.Paint.kRound_Cap))
+            c.drawRRect(skia.RRect.MakeRectXY(skia.Rect(pr[0] - w_, pr[1] - h_, pr[0] + w_, pr[1] + h_), 2 * pr[2], 2 * pr[2]), P(col(210, 235, 255), a))
+        if pp: c.drawCircle(pp[0], pp[1] - 120 * pp[2], 120 * pp[2], glow(COLD, .25 * S["distract"], 50 * pp[2]))   # ضوء الشاشات على الوجه
+    # التحديات: نقاط داكنة تدور، وحلقة نور تحمي الاثنين
+    if pc and S["guard"] > 0:
+        cxm = (pc[0] + (pp[0] if pp else pc[0])) / 2; cym = pc[1] - 40 * pc[2]
+        for (a0, rr, k) in DARKS:
+            ang = a0 + t * .7 * k; R = (420 + 150 * rr) * pc[2] * (1 + .12 * math.sin(t * 3 + a0))
+            c.drawCircle(cxm + math.cos(ang) * R * 1.1, cym + math.sin(ang) * R, 10 * pc[2], P(col(20, 14, 26), .9 * S["guard"]))
+            c.drawCircle(cxm + math.cos(ang) * R * 1.1, cym + math.sin(ang) * R, 14 * pc[2], P(col(120, 90, 160), .25 * S["guard"], Style=skia.Paint.kStroke_Style, StrokeWidth=2))
+        c.drawOval(skia.Rect(cxm - 400 * pc[2], cym - 380 * pc[2], cxm + 400 * pc[2], cym + 380 * pc[2]), P(GOLD_L, .5 * S["guard"], Style=skia.Paint.kStroke_Style, StrokeWidth=5 * pc[2]))
+    # القلبان (جواهر) في الصدر
+    if pp and S["parent_a"] > 0: gem(c, pp[0], pp[1], 30 * pp[2], CREAM, S["parent_a"], inner=.45 + .4 * (1 - S["distract"]))
+    if pc and S["child_a"] > 0:
+        gem(c, pc[0], pc[1], 24 * pc[2] * (1 + .05 * math.sin(t * 2.4)), GOLD, S["child_a"], inner=.85 * (1 - .8 * S["dim"]) + .6 * S["ignite"], dark_core=.6 * S["dim"])
+        if S["ignite"] > 0:
+            for k in range(10):
+                ang = k * math.pi / 5 + t * .25; L = 24 * pc[2] * (2.5 + 5 * S["ignite"])
+                c.drawLine(pc[0] + math.cos(ang) * 30 * pc[2], pc[1] + math.sin(ang) * 30 * pc[2], pc[0] + math.cos(ang) * L, pc[1] + math.sin(ang) * L,
+                           P(GOLD_L, .45 * S["ignite"], Style=skia.Paint.kStroke_Style, StrokeWidth=3 * pc[2], StrokeCap=skia.Paint.kRound_Cap))
+    return pc
+
+def inside(c, t, S, a=1.):
+    """داخل قلب الولد: جدران أوجه ذهبية، نواة في الوسط، تيار النور يدخل، الحبوب تبني القشرة، والنواة تشعل."""
+    c.drawPaint(skia.Paint(Shader=skia.GradientShader.MakeRadial((W / 2, CY), 1100, [col(40, 26, 8), col(6, 4, 2)], [0, 1]), Alphaf=a))
+    cx_, cy_ = W / 2, CY; R = 600
+    for k, (a0, w) in enumerate(WALL):          # أوجه الجوهرة من الداخل تدور ببطء
+        ang = a0 + t * .05 * (1 if k % 2 else -1)
+        p1 = (cx_ + math.cos(ang) * R * 1.6, cy_ + math.sin(ang) * R * 1.6); p2 = (cx_ + math.cos(ang + .5) * R * .9, cy_ + math.sin(ang + .5) * R * .9)
+        c.drawLine(*p1, *p2, P(GOLD, a * .18 * w, Style=skia.Paint.kStroke_Style, StrokeWidth=3))
+    ring = skia.Path()
+    for k in range(8):
+        ang = k * math.pi / 4 + math.pi / 8; q = (cx_ + math.cos(ang) * R * .82, cy_ + math.sin(ang) * R * 1.05)
+        ring.moveTo(*q) if k == 0 else ring.lineTo(*q)
+    ring.close(); c.drawPath(ring, P(GOLD_L, a * .35, Style=skia.Paint.kStroke_Style, StrokeWidth=4))
+    # الحبوب تلتصق بالجدار وتبني قشرة سميكة
+    if S["feed"] > 0:
+        for (a0, k, rr) in GRAINS:
+            u = cl(S["feed"] * 1.5 - k * .5)
+            if u <= 0: continue
+            ang = a0; tx_, ty_ = cx_ + math.cos(ang) * R * .82 * rr, cy_ + math.sin(ang) * R * 1.05 * rr
+            sx_, sy_ = cx_ + math.cos(ang) * 1400, cy_ + math.sin(ang) * 1400
+            e = 1 - (1 - u) ** 3; x = sx_ + (tx_ - sx_) * e; y = sy_ + (ty_ - sy_) * e
+            c.drawCircle(x, y, 9, P(col(205, 160, 90), a * (.6 + .4 * (u >= 1))))
+        c.drawPath(ring, P(col(170, 124, 60), a * .9 * S["feed"], Style=skia.Paint.kStroke_Style, StrokeWidth=60 * S["feed"]))
+    # النواة: القلب نفسه
+    inner = .3 + .6 * S["lit_in"] - .25 * S["feed"] * (1 - S["ignite"]) + .7 * S["ignite"]
+    gem(c, cx_, cy_, 110, GOLD, a, inner=max(.05, inner), dark_core=max(0, .7 * S["feed"] * (1 - S["ignite"]) + .4 * S["dim"] * (1 - S["lit_in"])))
+    if S["pulse_t"] >= 0 and S["feed"] == 0:     # تيار نور من الوالد يدخل من الأعلى ويصل للنواة
+        for k in range(26):
+            u = (S["pulse_t"] * .55 + k / 26) % 1.; x = cx_ - 520 + 520 * u + 30 * math.sin(k * 2.1 + t * 3); y = cy_ - 760 + 760 * u
+            c.drawCircle(x, y, 7 + 5 * (k % 3), glow(col(255, 240, 200), a * .8 * (1 - u * .3), 6))
+    if S["ignite"] > 0:
+        for k in range(16):
+            ang = k * math.pi / 8 + t * .2; L = 140 + 900 * S["ignite"]
+            c.drawLine(cx_ + math.cos(ang) * 140, cy_ + math.sin(ang) * 140, cx_ + math.cos(ang) * L, cy_ + math.sin(ang) * L,
+                       P(GOLD_L, a * .5 * S["ignite"], Style=skia.Paint.kStroke_Style, StrokeWidth=6, StrokeCap=skia.Paint.kRound_Cap))
+        c.drawCircle(cx_, cy_, 200 + 400 * S["ignite"], glow(GOLD_L, a * .4 * S["ignite"], 120))
 
 def state(t):
     S = {}
-    pu0 = since("pulse", None, t); dm = since("dim", "child", t)
-    rec = ss((t - pu0["t"]) / 1.5) if (pu0 and dm and pu0["t"] > dm["t"]) else 0.       # يرجع يضوي لما يجيه النور
-    S["child_a"] = ss(prog("appear", t, "child", 1.2)) * (1 - .55 * ss(prog("dim", t, "child", 1.5)) * (1 - rec))
-    S["parent_a"] = ss(prog("appear", t, "parent", 1.2))
-    S["thread"] = ss(prog("connect", t, None, 1.0)) * (1 - .8 * ss(prog("thin", t, None, 2.)))
-    bf = since("break_free", None, t); ap = since("approach", None, t)
-    if bf: S["thread"] = max(S["thread"], .25 + .75 * ss((t - bf["t"]) / 1.4))
-    S["distract"] = ss(prog("distract", t, None, 1.4)) * (1 - ss(prog("break_free", t, None, .9)))
-    S["scatter"] = prog("break_free", t, None, 1.6)
-    S["pull"] = S["distract"]                                     # الوالد يتجرّ بعيد
-    S["approach"] = ss(prog("approach", t, None, 1.8))
-    pu = since("pulse", None, t); S["pulse_t"] = (t - pu["t"]) if pu else -1
-    S["feed"] = ss(prog("feed_shell", t, None, 3.0)); S["ignite"] = ss(prog("ignite", t, None, 1.6))
-    S["guard"] = ss(prog("guard", t, None, 2.0)); S["net"] = ss(prog("pull_out", t, None, 2.0))
-    if S["ignite"] > 0: S["child_a"] = max(S["child_a"], .7 + .3 * S["ignite"])
+    S["child_a"] = ss(prog("appear", t, "child", 1.2)); S["parent_a"] = ss(prog("appear", t, "parent", 1.2))
+    S["figs"] = 1.
+    th_ = since("thin", None, t); dm = since("dim", "child", t); bf = since("break_free", None, t); pu = since("pulse", None, t)
+    S["distract"] = ss(prog("distract", t, None, 1.)) * (1 - ss(prog("break_free", t, None, .9)))
+    dis = since("distract", None, t)
+    S["swarm"] = cl((t - dis["t"]) / 4.) if dis else 0.
+    stages = (t - dis["t"]) / max(1., (bf["t"] if bf else t + 1) - dis["t"]) if dis else 0.
+    S["drag"] = (sum(spring((stages - s0) * 4) for s0 in (0., .33, .66)) / 3) * (1 - ss(prog("break_free", t, None, 1.)))   # يتجر على 3 مراحل
+    S["strain"] = ss(prog("thin", t, None, 2.)) * (1 - ss(prog("break_free", t, None, .8)))
+    S["thread"] = ss(prog("connect", t, None, 1.)) * (1 - .55 * S["strain"])
+    if bf: S["thread"] = max(S["thread"], .3 + .7 * ss((t - bf["t"]) / 1.2))
+    S["scatter"] = prog("break_free", t, None, 1.4); S["bow"] = .8 * S["distract"]
+    S["approach"] = spring(prog("approach", t, None, 1.6)) if since("approach", None, t) else 0.
+    S["dim"] = ss(prog("dim", t, "child", 1.4)) * (1 - (ss((t - pu["t"]) / 1.4) if (pu and dm and pu["t"] > dm["t"]) else 0))
+    S["lit_in"] = ss((t - pu["t"]) / 2.) if pu else 0.
+    S["pulse_t"] = (t - pu["t"]) if pu else -1
+    S["feed"] = ss(prog("feed_shell", t, None, 3.5)); S["ignite"] = ss(prog("ignite", t, None, 1.6))
+    S["guard"] = ss(prog("guard", t, None, 1.6)); S["net"] = ss(prog("pull_out", t, None, 2.)) * (1 - ss(prog("dive", t, None, 1.)) if last_of(("dive",), t) and last_of(("dive",), t)["t"] > (last_of(("pull_out",), t) or {"t": -1})["t"] else 1) if last_of(("pull_out",), t) else 0.
+    S["embrace"] = ss(prog("hold", t, None, 1.5)) + ss(prog("guard", t, None, 1.5)) * .8; S["embrace"] = cl(S["embrace"])
+    if S["ignite"] > 0: S["dim"] = 0.
     return S
 
+def diamond_path(x, y, r):
+    d = skia.Path(); d.moveTo(x, y - r * 1.3); d.lineTo(x + r, y); d.lineTo(x, y + r * 1.3); d.lineTo(x - r, y); d.close(); return d
+
 def draw_world(c, t):
-    cam = camera(t); S = state(t)
-    c.drawPaint(skia.Paint(Shader=skia.GradientShader.MakeRadial((W / 2, SH * .45), 1300, [col(10, 70, 56), GREEN_D], [0, 1])))
-    for (x, y, z, k) in STARS:                                   # فضاء عميق يتحرك مع الكاميرا (عمق)
-        pr = proj((x, y + 40 * math.sin(t * .1 + k * 6), z), cam)
-        if not pr or not (-20 < pr[0] < W + 20 and -20 < pr[1] < SH + 20): continue
-        c.drawCircle(pr[0], pr[1], max(.6, 2.6 * pr[2]), P(GOLD_L if k > .7 else CREAM, (.25 + .5 * k) * min(1, pr[2] * 2.5)))
-    # المجتمع: أسر كثيرة، خيوط قليلة مضوية وأخرى مطفية
-    if S["net"] > 0:
-        for a_, b_, lit in NET:
-            pa, pb = proj(a_, cam), proj(b_, cam)
-            if not pa or not pb: continue
-            al = S["net"] * min(1, pa[2] * 3)
-            c.drawLine(pa[0], pa[1], pb[0], pb[1], P(GOLD if lit else col(90, 110, 100), al * (.8 if lit else .35), Style=skia.Paint.kStroke_Style, StrokeWidth=max(1, 6 * pa[2]),
-                                                     PathEffect=None if lit else skia.DashPathEffect.Make([8, 10], 0)))
-            for pp, cc_, r in ((pa, GOLD_L if lit else col(140, 150, 130), 30), (pb, CREAM if lit else col(120, 130, 120), 40)):
-                c.drawCircle(pp[0], pp[1], r * pp[2] * 2.6, glow(cc_, al * (.65 if lit else .12), r * pp[2] * 1.2))
-                diamond(c, pp[0], pp[1], r * pp[2], cc_, al * (1 if lit else .5))
-    # الوالد يتجرّ نحو الشرارات، ثم يرجع ويقرب
-    par = PARENT + np.array([170 * S["pull"], -60 * S["pull"], 0]) * (1 - S["approach"]) + np.array([0, 210, 0]) * S["approach"]
-    pc, pp = proj(CHILD, cam), proj(par, cam)
-    # الخيط الذهبي بين النورين
-    if pc and pp and S["thread"] > 0:
-        mx, my = (pc[0] + pp[0]) / 2 + 60 * pc[2] * math.sin(t * .8), (pc[1] + pp[1]) / 2
-        th = skia.Path(); th.moveTo(*pp[:2]); th.quadTo(mx + 80 * pc[2], my, *pc[:2])
-        flick = .6 + .4 * math.sin(t * 23) if S["thread"] < .45 else 1.
-        c.drawPath(th, glow(GOLD_L, .35 * S["thread"] * flick, 8 * pc[2]))
-        c.drawPath(th, P(GOLD, S["thread"] * flick, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1.2, (2 + 7 * S["thread"]) * pc[2]), StrokeCap=skia.Paint.kRound_Cap))
-        if S["pulse_t"] >= 0:                                      # نور يمشي في الخيط من الوالد للولد
-            for k in range(3):
-                u = ((S["pulse_t"] * .7 - k * .33) % 1.)
-                qx = (1 - u) ** 2 * pp[0] + 2 * (1 - u) * u * (mx + 80 * pc[2]) + u * u * pc[0]; qy = (1 - u) ** 2 * pp[1] + 2 * (1 - u) * u * my + u * u * pc[1]
-                c.drawCircle(qx, qy, 26 * pc[2], glow(col(255, 240, 200), .9, 10 * pc[2])); c.drawCircle(qx, qy, 9 * pc[2], P(col(255, 248, 225)))
-    # الشرارات الباردة (الشاشات) تدور حول الوالد وتجرّه
-    if pp and (S["distract"] > 0 or 0 < S["scatter"] < 1):
-        for (a0, rr, sp, k) in SPARKS:
-            ang = a0 + t * sp * 1.4; R = (150 + 90 * rr) * (1 + 6 * S["scatter"] ** 1.5)
-            x = par[0] + math.cos(ang) * R; y = par[1] + math.sin(ang) * R * .7; z = par[2] + math.sin(ang * 1.3) * 120
-            pr = proj((x, y, z), cam)
-            if not pr: continue
-            a = (S["distract"] if S["scatter"] == 0 else (1 - S["scatter"])) * (.5 + .5 * k)
-            w_, h_ = 7 * pr[2], 12 * pr[2]          # شاشات صغيرة حادة مع وهج بارد خفيف وذيل حركة
-            tx_, ty_ = -math.sin(ang) * 26 * pr[2], math.cos(ang) * 18 * pr[2]
-            c.drawLine(pr[0], pr[1], pr[0] - tx_, pr[1] - ty_, P(COLD, a * .35, Style=skia.Paint.kStroke_Style, StrokeWidth=3 * pr[2], StrokeCap=skia.Paint.kRound_Cap))
-            c.drawCircle(pr[0], pr[1], 22 * pr[2], glow(COLD, a * .3, 9 * pr[2]))
-            c.drawRRect(skia.RRect.MakeRectXY(skia.Rect(pr[0] - w_, pr[1] - h_, pr[0] + w_, pr[1] + h_), 2.5 * pr[2], 2.5 * pr[2]), P(col(210, 235, 255), a))
-    # الحبوب (الأكل) تملأ القشرة فقط
-    if pc and 0 < S["feed"]:
-        for (a0, k) in GRAINS:
-            u = cl(S["feed"] * 1.6 - k * .6)
-            if u <= 0 or u >= 1: continue
-            R = (900 * (1 - u) + 60) * pc[2]; ang = a0 + u * 2
-            c.drawCircle(pc[0] + math.cos(ang) * R, pc[1] + math.sin(ang) * R, 7 * pc[2], P(col(222, 180, 96), .9))
-    # التحديات: نقاط داكنة تدور، وحلقة النور تمنعها
-    if pc and S["guard"] > 0:
-        for (a0, rr, k) in DARKS:
-            ang = a0 + t * .9 * k; R = (260 + 120 * rr) * pc[2] * (1 + .25 * math.sin(t * 3 + a0))
-            c.drawCircle(pc[0] + math.cos(ang) * R * 1.3, pc[1] + math.sin(ang) * R, 9 * pc[2], P(DARK, .8 * S["guard"]))
-        c.drawCircle(pc[0], pc[1], 220 * pc[2], P(GOLD_L, .55 * S["guard"], Style=skia.Paint.kStroke_Style, StrokeWidth=6 * pc[2]))
-        c.drawCircle(pc[0], pc[1], 220 * pc[2], glow(GOLD_L, .25 * S["guard"], 30 * pc[2]))
-    # الوالد: نور كريمي
-    if pp and S["parent_a"] > 0:
-        r = 62 * pp[2]
-        c.drawCircle(pp[0], pp[1], r * 3, glow(CREAM, .35 * S["parent_a"], r))
-        diamond(c, pp[0], pp[1], r, CREAM, S["parent_a"])
-    # الولد: المعيّن الذهبي (القلب)، قشرته تتعبّى بالأكل، وقلبه يشعل
-    if pc and S["child_a"] > 0:
-        r = 46 * pc[2] * (1 + .06 * math.sin(t * 2.3))
-        c.drawCircle(pc[0], pc[1], r * 3.2, glow(GOLD_L, (.25 + .5 * S["ignite"]) * S["child_a"], r * (1 + S["ignite"])))
-        core = None
-        if S["feed"] > 0 or S["ignite"] > 0: core = .5 - .5 * S["feed"] * (1 - S["ignite"]) + .5 * S["ignite"]
-        diamond(c, pc[0], pc[1], r, GOLD, S["child_a"], core=core, shell=S["feed"] * (1 - S["ignite"]))
-        if S["ignite"] > 0:                                         # أشعة من الداخل
-            for k in range(12):
-                ang = k * math.pi / 6 + t * .2; L = r * (2 + 4 * S["ignite"])
-                c.drawLine(pc[0] + math.cos(ang) * r * 1.3, pc[1] + math.sin(ang) * r * 1.3, pc[0] + math.cos(ang) * L, pc[1] + math.sin(ang) * L,
-                           P(GOLD_L, .5 * S["ignite"], Style=skia.Paint.kStroke_Style, StrokeWidth=4 * pc[2], StrokeCap=skia.Paint.kRound_Cap))
-    # تظليل الأطراف
-    c.drawRect(skia.Rect(0, 0, W, SH), skia.Paint(Shader=skia.GradientShader.MakeRadial((W / 2, SH * .5), 950, [0x00000000, 0x88000000], [.55, 1.])))
+    cam = camera(t); S = state(t); md, k, b = mode(t); S["mode"] = md
+    c.drawPaint(skia.Paint(Shader=skia.GradientShader.MakeRadial((W / 2, CY), 1300, [col(6, 22, 18), col(1, 5, 4)], [0, 1])))
+    if md in ("outside",):
+        outside(c, t, cam, S)
+    elif md == "dive":       # نغوص في قلب الولد: الجوهرة تكبر حتى تملأ الصورة، ومن وجهها يبان الداخل (بلا تلاشي)
+        pc = outside(c, t, cam, S)
+        if pc and k > .35:
+            r = 24 * pc[2]; c.save(); c.clipPath(diamond_path(pc[0], pc[1], r * .9), skia.ClipOp.kIntersect, True)
+            inside(c, t, S, 1.); c.restore()
+    elif md == "inside":
+        inside(c, t, S)
+    elif md == "exit":       # نخرج من القلب: الداخل ينكمش في وجه الجوهرة والكون يبان حوله
+        outside(c, t, cam, S)
+        r = 4000 * (1 - ss(k)) ** 2 + 30; c.save(); c.clipPath(diamond_path(W / 2, CY, r), skia.ClipOp.kIntersect, True); inside(c, t, S, 1 - k * .3); c.restore()
+    # غبار قريب من الكاميرا (عمق الميدان: مغبّش ويتحرك أسرع)
+    for (x, y, z, kk) in DUST:
+        pr = proj((x + 30 * math.sin(t * .2 + kk * 9), y, z), cam) if md != "inside" else (W / 2 + x * .5, CY + y * .5 + 30 * math.sin(t * .3 + kk * 7), .9)
+        if not pr or not (-60 < pr[0] < W + 60 and -60 < pr[1] < SH + 60): continue
+        rr = max(1., 4 * pr[2]); blur = max(0., (pr[2] - .9) * 6)
+        c.drawCircle(pr[0], pr[1], rr, glow(GOLD_L if md in ("inside",) else CREAM, .25 * min(1, kk + .3), blur + .6))
+    # المنطقة العلوية فارغة لاسم القناة، وتظليل الأطراف
+    c.drawRect(skia.Rect(0, 0, W, 230), skia.Paint(Shader=skia.GradientShader.MakeLinear([(0, 0), (0, 230)], [0xEE010504, 0x00010504])))
+    c.drawRect(skia.Rect(0, 0, W, SH), skia.Paint(Shader=skia.GradientShader.MakeRadial((W / 2, CY), 1000, [0x00000000, 0x99000000], [.55, 1.])))
 
 # ── الكتابة مع الكلمة المفتاح ──
 FD = os.path.join(ROOT, "fonts")
@@ -261,7 +394,7 @@ def outro(c, t):
     if k < .05: return
     for txt, fs, yy, colr, face in (("دُعاة إلى الخير", 110, 900, col(0, 79, 67), AMIRI), ("اسمع الدرس كاملًا في منصة دعاة إلى الخير", 34, 1010, col(120, 90, 40), PLEX6)):
         b, wd = face.blob(txt, fs); c.drawTextBlob(b, W / 2 - wd / 2, yy, P(colr, k))
-    diamond(c, W / 2, 700, 46, GOLD, k)
+    gem(c, W / 2, 700, 46, GOLD, k, inner=.8)
 
 surf = skia.Surface(W, H)
 def render_at(t, captions=True):

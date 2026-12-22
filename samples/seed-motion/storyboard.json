@@ -1,0 +1,112 @@
+{
+ "idea_ar": "قلب الولد نقطة ضوء ذهبية، والوالد نور مربوط بيها بخيط. الملهيات شرارات باردة تجرّ الوالد، الخيط يرقّ والقلب يطفى. الوالد يتحرر ويقرب، النور يمشي في الخيط. الأكل والشرب يعبّي القشرة برك، وإصلاح القلب يشعله من الداخل.",
+ "beats": [
+  {
+   "at": "لأن أولادنا",
+   "meaning": "appear",
+   "subject": "child"
+  },
+  {
+   "at": "راكم تشوفوا",
+   "meaning": "appear",
+   "subject": "parent"
+  },
+  {
+   "at": "الواقع اللي",
+   "meaning": "connect",
+   "subject": "parent",
+   "target": "child"
+  },
+  {
+   "at": "وكثرة المشغلات",
+   "meaning": "distract",
+   "subject": "parent"
+  },
+  {
+   "at": "ماذا بينا",
+   "meaning": "thin",
+   "subject": "parent",
+   "target": "child"
+  },
+  {
+   "at": "يهتموا",
+   "meaning": "dim",
+   "subject": "child"
+  },
+  {
+   "at": "ارواح مع",
+   "meaning": "break_free",
+   "subject": "parent"
+  },
+  {
+   "at": "اقعد معاه",
+   "meaning": "approach",
+   "subject": "parent",
+   "target": "child"
+  },
+  {
+   "at": "عاونه في",
+   "meaning": "dive",
+   "subject": "child"
+  },
+  {
+   "at": "المراجعة اسأل",
+   "meaning": "pulse",
+   "subject": "parent",
+   "target": "child"
+  },
+  {
+   "at": "كثير من الأولياء",
+   "meaning": "pull_out"
+  },
+  {
+   "at": "يظن باللي",
+   "meaning": "dive",
+   "subject": "child"
+  },
+  {
+   "at": "يوكل ويشرب",
+   "meaning": "feed_shell",
+   "subject": "child"
+  },
+  {
+   "at": "إصلاح القلب",
+   "meaning": "ignite",
+   "subject": "child"
+  },
+  {
+   "at": "تحديات كبيرة",
+   "meaning": "guard",
+   "subject": "child"
+  },
+  {
+   "at": "ولا حول",
+   "meaning": "hold"
+  }
+ ],
+ "keywords": [
+  "أولادنا",
+  "المشغلات",
+  "الملهيات",
+  "ارواح",
+  "اقعد",
+  "عاونه",
+  "يسقسيوا",
+  "يوكل",
+  "ويشرب",
+  "إصلاح",
+  "القلب"
+ ],
+ "stills": [
+  1.9,
+  6.6,
+  11.8,
+  14.2,
+  20.4,
+  27.0
+ ],
+ "clip": [
+  2.5,
+  14.5
+ ]
+}

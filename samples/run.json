@@ -1,11 +1,11 @@
 {
  "contentId": "nOkuyxW2QRHYsxRoTCtH2A",
  "itemId": "ZaEuKyq-v8grINR_98zDpw",
- "mode": "story",
- "stage": "full",
- "try": 27,
+ "mode": "motion",
+ "stage": "keyframes",
+ "try": 28,
  "note": "عينة 3 المرحلة الأولى: فائدة تربية الأبناء (فيها أشخاص وفعل يُرى). لا ترسل لأحد.",
- "seed": "samples/seed",
+ "seed": "samples/seed-motion",
  "fix": "",
- "keep": "1"
+ "keep": ""
 }

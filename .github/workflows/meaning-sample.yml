@@ -63,7 +63,8 @@ jobs:
           if [ -n "$SEED" ] && [ -d "$SEED" ]; then mkdir -p work && cp "$SEED"/* work/; fi
           export STORY_KEEP=$(python3 -c "import json;print(json.load(open('samples/run.json')).get('keep',''))")
           export STORY_FIX=$(python3 -c "import json;print(json.load(open('samples/run.json')).get('fix',''))")
-          if [ "$MODE" = "story" ]; then ./make_story.sh "$CID" "$IID" work out "$STAGE" 2>&1 | tee out-log.txt
+          if [ "$MODE" = "motion" ]; then ./make_motion.sh "$CID" "$IID" work out "$STAGE" 2>&1 | tee out-log.txt
+          elif [ "$MODE" = "story" ]; then ./make_story.sh "$CID" "$IID" work out "$STAGE" 2>&1 | tee out-log.txt
           else ./make_meaning.sh "$CID" "$IID" work out 2>&1 | tee out-log.txt; fi
       - name: تشفير النتيجة ووضعها في meaning-out
         if: always()
