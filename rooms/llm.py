@@ -26,11 +26,29 @@ def _json_from(text):
     return json.loads(text[a:b + 1])
 
 
+_GMODELS = None
+def _gemini_models(key):
+    """النماذج المتاحة فعلًا لهذا المفتاح (Google يبدّل الأسماء): flash الأحدث أولًا، بعد ما في الإعدادات."""
+    global _GMODELS
+    if _GMODELS is None:
+        try:
+            req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", headers={"x-goog-api-key": key})
+            with urllib.request.urlopen(req, timeout=60) as r: ms = json.load(r).get("models", [])
+            names = [m["name"].split("/", 1)[1] for m in ms if "generateContent" in m.get("supportedGenerationMethods", [])]
+            flash = [n for n in names if "flash" in n and not any(x in n for x in ("image", "tts", "audio", "live", "preview", "exp"))]
+            _GMODELS = sorted(flash, key=lambda n: [int(x) for x in re.findall(r"\d+", n)] + [0 if "lite" in n else 1], reverse=True)[:3]
+        except Exception as e:
+            LOG.append(f"قائمة Gemini: {type(e).__name__}"); _GMODELS = []
+    return _GMODELS
+
+
 def _gemini_text(system, user):
     key = os.environ.get("GEMINI_API_KEY")
     if not key: raise RuntimeError("لا مفتاح Gemini")
-    for model in [os.environ.get("GEMINI_MODEL", ""), CFG["text"].get("gemini_model", ""), "gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"]:
-        if not model: continue
+    seen = set()
+    for model in [os.environ.get("GEMINI_MODEL", ""), CFG["text"].get("gemini_model", ""), "gemini-flash-latest"] + _gemini_models(key):
+        if not model or model in seen: continue
+        seen.add(model)
         try:
             body, _ = _post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                             {"systemInstruction": {"parts": [{"text": system}]},
@@ -44,6 +62,7 @@ def _gemini_text(system, user):
             return text, f"gemini:{model}"
         except Exception as e:
             LOG.append(f"gemini {model}: {type(e).__name__} {str(e)[:300]}"); print("Gemini:", LOG[-1][:300], flush=True)
+            if "503" in str(e)[:12]: time.sleep(20)
     raise RuntimeError("Gemini لم يرد")
 
 
