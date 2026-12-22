@@ -272,7 +272,7 @@ def a_pat_head(ch, u, sc, b, t):
 
 def a_eat(ch, u, sc, b, t):
     """ياكل: صحن قدّامه واليد تروح للفم. (الأكل والشرب: ما يكفيش وحده)"""
-    if not any(pp.kind == "meal" for _, pp in sc.floor): sc.floor.append((ch.x + ch.facing * .34 * 420 * ch.scale, Prop("meal")))
+    if not any(pp.kind == "meal" for _, pp in sc.floor): sc.floor.append((ch.x + ch.facing * .06 * 420 * ch.scale, Prop("meal")))
     bite = max(0, math.sin(t * 3.2)); ch.p = arms(ch.p, sh_f=.4 + .9 * bite, el_f=.6 + 1.6 * bite, head=.15 + .1 * (1 - bite))
 
 def a_heart_light(ch, u, sc, b, t):

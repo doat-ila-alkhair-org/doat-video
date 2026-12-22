@@ -127,7 +127,7 @@ class Character:
             else:   # شعر قصير
                 c.save(); c.rotate(math.degrees(ha) * f, hcx, hcy)
                 c.drawArc(skia.Rect(hcx - r, hcy - r * 1.05, hcx + r, hcy + r * .3), 180, 180, True, P(BEARD)); c.restore()
-        if self.heart > 0:   # قلب ذهبي يضيء في الصدر: «إصلاح القلب» (رمز فقط)
+        if self.heart > 0 and False:   # (يُرسم في المسرح فوق الجميع): «إصلاح القلب» (رمز فقط)
             cx_, cy_ = nx + f * .02 * s, ny + .1 * s; r_ = .05 * s * (.6 + .4 * self.heart)
             c.drawCircle(cx_, cy_, r_ * 3.2, P(GOLD_L, .35 * self.heart, MaskFilter=skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, r_)))
             hp_ = skia.Path(); hp_.moveTo(cx_, cy_ + r_ * .9)
@@ -156,12 +156,13 @@ class Prop:
         if k == "gift":
             c.drawRect(skia.Rect(x - u, y - u * 1.6, x + u, y + u * .2), P(col(190, 60, 50)))
             c.drawRect(skia.Rect(x - u * .18, y - u * 1.6, x + u * .18, y + u * .2), P(GOLD))
-        elif k == "meal":         # صحن طعام يتصاعد منه البخار
-            c.drawArc(skia.Rect(x - u * 1.6, y - u * 1.2, x + u * 1.6, y + u * .6), 0, 180, True, P(CREAM))
-            c.drawOval(skia.Rect(x - u * 1.5, y - u * .55, x + u * 1.5, y - u * .15), P(col(200, 120, 60)))
-            for d in (-.6, 0, .6):
-                sp = skia.Path(); sp.moveTo(x + d * u, y - u * .7); sp.cubicTo(x + d * u - u * .4, y - u * 1.4, x + d * u + u * .4, y - u * 1.8, x + d * u, y - u * 2.5)
-                c.drawPath(sp, P(CREAM, .7, Style=skia.Paint.kStroke_Style, StrokeWidth=u * .18, StrokeCap=skia.Paint.kRound_Cap))
+        elif k == "meal":         # صحن كسكسي وخبزة: طعام يُعرف من أول نظرة
+            c.drawOval(skia.Rect(x - u * 1.7, y - u * .5, x + u * 1.7, y + u * .25), P(col(0, 0, 0), .18))
+            c.drawArc(skia.Rect(x - u * 1.5, y - u * 1.0, x + u * 1.5, y + u * .35), 0, 180, True, P(CREAM))
+            c.drawRect(skia.Rect(x - u * 1.5, y - u * .36, x + u * 1.5, y - u * .3), P(GOLD))
+            c.drawArc(skia.Rect(x - u * 1.25, y - u * 1.35, x + u * 1.25, y - u * .05), 180, 180, True, P(col(222, 180, 96)))
+            for d in (-.5, 0, .45): c.drawCircle(x + d * u, y - u * .75, u * .16, P(col(190, 90, 50)))
+            c.drawOval(skia.Rect(x + u * 1.1, y - u * .55, x + u * 2.3, y + u * .05), P(col(206, 150, 80)))
         elif k == "bread":
             c.drawOval(skia.Rect(x - u * 1.3, y - u * .9, x + u * 1.3, y + u * .3), P(col(206, 150, 80)))
         elif k == "coin":
@@ -192,3 +193,16 @@ class Prop:
             c.drawCircle(x, y + u * .8, u * .3, P(col(255, 240, 190)))
 
 PROPS = ["gift", "meal", "bread", "coin", "seed_bag", "can", "basket", "book", "cane", "lantern", "phone"]
+
+
+def draw_heart(c, ch, alpha=1.):
+    """قلب ذهبي يضيء في صدر الشخص، فوق كل الشخصيات حتى لا يغطيه الحضن."""
+    if ch.heart <= 0: return
+    j = ch.j; s = j["s"]; nx, ny = j["neck"]; f = ch.facing
+    cx_, cy_ = nx + f * .02 * s, ny + .1 * s; r_ = .075 * s * (.6 + .4 * ch.heart)
+    q = skia.Paint(AntiAlias=True, Color=GOLD_L); q.setAlphaf(.45 * ch.heart * alpha); q.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, r_ * 1.2))
+    c.drawCircle(cx_, cy_, r_ * 3.4, q)
+    hp_ = skia.Path(); hp_.moveTo(cx_, cy_ + r_ * .9)
+    hp_.cubicTo(cx_ - r_ * 1.6, cy_ - r_ * .1, cx_ - r_ * .7, cy_ - r_ * 1.3, cx_, cy_ - r_ * .45)
+    hp_.cubicTo(cx_ + r_ * .7, cy_ - r_ * 1.3, cx_ + r_ * 1.6, cy_ - r_ * .1, cx_, cy_ + r_ * .9)
+    q2 = skia.Paint(AntiAlias=True, Color=GOLD); q2.setAlphaf(min(1., ch.heart) * alpha); c.drawPath(hp_, q2)

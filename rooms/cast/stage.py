@@ -2,7 +2,7 @@
 والمعيّن الذهبي (هوية دُعاة) يحوم فوق من يفعل. كل شيء مرسوم بالكود."""
 import math, random
 import skia
-from rig import Character, GOLD, GOLD_L, CREAM, col, pose
+from rig import Character, GOLD, GOLD_L, CREAM, col, pose, draw_heart
 from actions import ACTIONS, Beat, STAND, cl, ease, inout
 
 W, H = 1080, 1920
@@ -94,7 +94,7 @@ class Scene:
 
     def put_on_floor(self, ch, prop, tgt=None, quiet=False):
         """على الأرض قدّام الشخص المقصود (جهة وجهه)، لا فوقه؛ وما يكونش زوج من نفس الشيء."""
-        x = tgt.x + tgt.facing * .34 * 420 * tgt.scale if tgt else ch.x + ch.facing * .3 * 420 * ch.scale
+        x = tgt.x + tgt.facing * .06 * 420 * tgt.scale if tgt else ch.x + ch.facing * .2 * 420 * ch.scale
         if not any(pp.kind == prop.kind for _, pp in self.floor): self.floor.append((x, prop))
 
     def focus(self, t, ids=None):
@@ -277,7 +277,7 @@ class Scene:
             for q in sel: q.solve(GROUND)
             xa, xb = min(q.x for q in sel), max(q.x for q in sel); fx = (xa + xb) / 2
             top = min(q.j["head"][1] for q in sel); fy = (top + GROUND) / 2
-            z = max(1.9, min(2.6, W * .82 / ((xb - xa) + 280))) * (1 + .05 * prog); sy = 760
+            z = max(1.3, min(2.6, W * .8 / ((xb - xa) + 380))) * (1 + .05 * prog); sy = 760
         elif kind == "close":
             ch = self.cast.get(next(iter(ids), None)) if ids else None
             ch = ch or min(self.cast.values(), key=lambda q: abs(q.x - fx)) if self.cast else None
@@ -294,7 +294,7 @@ class Scene:
             span = (xb - xa) + 420 * .7
             z = max(1.55, min(2.1, W * .9 / span)) * (1 + .04 * prog); fy = GROUND; sy = 1255
         fx += 14 * math.sin(t * .35 + self.t0)            # انجراف خفيف حتى لا تتجمد الصورة
-        fx = max(W / (2 * z) - 120, min(W - W / (2 * z) + 120, fx))
+        fx = max(W / (2 * z) - 40, min(W - W / (2 * z) + 40, fx))
         return fx, fy, z, sy
 
     @staticmethod
@@ -307,9 +307,10 @@ class Scene:
         fx, fy, z, sy = self.camera(t, shot) if cam else (W / 2, GROUND, 1., GROUND)
         c.save(); self._apply(c, fx, fy, z, sy, .82); self.background(c, t); c.restore()     # الخلفية تتحرك أبطأ: عمق
         c.save(); self._apply(c, fx, fy, z, sy)
-        self.floor_props(c)
         for ch in sorted(self.cast.values(), key=lambda q: (q._busy, q.scale)):   # من يفعل الآن في الأمام
             ch.draw(c, GROUND)
+        self.floor_props(c)
+        for ch in self.cast.values(): draw_heart(c, ch)
         self.foreground(c, t)
         if show_diamond: self.diamond(c, t)
         c.restore()
@@ -317,7 +318,7 @@ class Scene:
         self.light(c, t)
 
     def floor_props(self, c):
-        for x, pr in self.floor: pr.draw(c, x, GROUND - 4, 420)
+        for x, pr in self.floor: pr.draw(c, x, GROUND + 48, 300)     # على الأرض قدّام الشخص، أقرب للكاميرا: لا يختبئ تحت الركب
 
     def front_layer(self, c, t):
         if self.place != "home": return

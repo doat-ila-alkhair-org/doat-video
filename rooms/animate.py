@@ -15,10 +15,12 @@ work, OUT = sys.argv[1], sys.argv[2]; os.makedirs(OUT, exist_ok=True)
 KEY = "--keyframes" in sys.argv; CLIP = sys.argv[sys.argv.index("--clip") + 1: sys.argv.index("--clip") + 3] if "--clip" in sys.argv else None
 if CLIP and CLIP[0] == "auto": CLIP = ["auto"]
 st = json.load(open(os.path.join(work, "story.json"))); SC = json.load(open(os.path.join(work, "scenario.json")))
-FPS = CFG["video"]["fps"]; END = st["durationMs"] / 1000.
+FPS = CFG["video"]["fps"]; VOICE_END = st["durationMs"] / 1000.
+HOLD = 2.6                                      # بعد آخر كلمة: نثبت على لحظة الأثر (الحضن والقلب) قبل الخاتمة
+END = VOICE_END + HOLD
 S0 = st["sentences"][0]; WORDS = [w for s in st["sentences"] for w in s["words"]]
 def wt(k): return WORDS[min(max(0, k), len(WORDS) - 1)]["t"] / 1000.
-OUTRO = 2.2; STAGE_END = END - OUTRO + .4
+OUTRO = 2.2; END += OUTRO - .4; STAGE_END = END - OUTRO + .4
 
 # ── المشاهد والأفعال في الزمن ──
 scenes = []

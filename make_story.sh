@@ -5,7 +5,9 @@ set -euo pipefail
 CID="$1"; IID="$2"; WORK="$3"; OUT="$4"; MODE="${5:-full}"
 mkdir -p "$WORK" "$OUT"
 python3 rooms/listen.py  "$CID" "$IID" "$WORK"          # ١ الاستماع
-if [ -n "${STORY_FIX:-}" ] && [ -f "$WORK/scenario.json" ]; then   # إعادة سيناريو موجود بملاحظات المراجعة
+if [ "${STORY_KEEP:-}" = "1" ] && [ -f "$WORK/scenario.json" ]; then
+  echo "نحتفظ بالسيناريو الذي مرّ على المراجعة"
+elif [ -n "${STORY_FIX:-}" ] && [ -f "$WORK/scenario.json" ]; then   # إعادة سيناريو موجود بملاحظات المراجعة
   python3 rooms/story.py "$WORK" --fix "$STORY_FIX"
 else
   python3 rooms/story.py   "$WORK"                       # ٢ الفائدة والسيناريو (مدقق بالكود)
