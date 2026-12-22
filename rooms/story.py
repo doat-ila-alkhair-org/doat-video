@@ -97,6 +97,10 @@ else:
     print("الفائدة:", meaning, "|", len(words), "كلمة")
 
 quote = " ".join(words)
+PREV = ""
+if FIX and os.path.exists(os.path.join(work, "scenario.json")):
+    _p = json.load(open(os.path.join(work, "scenario.json")))
+    if _p.get("scenes"): PREV = re.sub(r',\s*"_w":\s*\d+', "", json.dumps({k: _p[k] for k in ("story_ar", "silent_expect", "cast", "scenes", "turn") if k in _p}, ensure_ascii=False))
 prophet = bool(PROPHET.search(norm(quote)))
 
 # ── ٢) السيناريو ──
@@ -117,7 +121,8 @@ Hard rules:
   2. Try and fail: the one in need tries (show, tug, greet, walk_to) and gets no answer; then shows disappointment (let_down, sit_alone, regret).
   3. Turning point: ONE clear moment where things change (notice, put_down the distraction, walk_to, help_up, open_door...). Name it in "turn".
   4. Payoff that answers the opening: the same people, now close (sit_beside, teach, read, hug, pat_head, rejoice, dua, heart_light).
-- If the quote contrasts two things (for example "only food and drink" against "reforming the heart"), show that contrast visually: first the empty version (eat, a meal put down, still sad), then the real one (hug, heart_light).
+- If the quote contrasts two things (for example "only food and drink" against "reforming the heart"), show that contrast visually: first the empty version (the parent gives or put_down a meal in front of the CHILD, the child eats but stays sad), then the real one (hug, heart_light on the child).
+- END on the warmest moment (hug, then heart_light on the one who was neglected), as the LAST beats, held to the end. Nothing after it.
 - "home" is the inside of a family living room (sofa, rug, window, television, door). Use evening or night for family scenes at home when it fits.
 - Each beat must visibly explain the words being said at that moment.
 - Prefer concrete props a viewer recognizes at once (phone = distraction, meal = a plate of food, book = the Quran or a school book, gift, cane).
@@ -128,7 +133,8 @@ Return JSON only."""
 USER2 = f"""Quote (Arabic, the sheikh's words): {quote}
 Meaning: {meaning}
 {"Note: the quote mentions the Prophet or Companions: the story must show ordinary people of today applying the lesson, never them." if prophet else ""}
-{("A silent reviewer watched the previous version. Keep everything that worked and change only what confused them: " + FIX) if FIX else ""}
+{("A reviewer watched the previous version. Keep everything that worked and change only what they point out: " + FIX) if FIX else ""}
+{("Previous storyboard to revise: " + PREV) if PREV else ""}
 JSON format:
 {{"story_ar": "the drawn story in one Arabic sentence", "silent_expect": "what a silent viewer should understand, one English sentence",
  "cast": [{{"id": "A", "role": "young", "label_ar": "الابن"}}],
@@ -211,6 +217,7 @@ def validate(sc):
         if not any(b.get("action") in DISTRACT_ACTS | {"show", "tug", "greet"} | SAD_ACTS for b in before[:max(1, len(before) // 2 + 1)]): err.append("open with the cause or the problem (a distraction, neglect or need)")
         if not any(b.get("action") in PAYOFF_ACTS for b in after): err.append("after the turn, end with a payoff that answers the opening (" + ", ".join(sorted(PAYOFF_ACTS)) + ")")
         if ti < 2: err.append("the turn comes too early: first show the cause and a failed try")
+    if flat and flat[-1].get("action") not in ("hug", "heart_light", "rejoice", "kiss_head"): err.append("the LAST beat must be the warm payoff (hug or heart_light), held to the end")
     return err
 
 

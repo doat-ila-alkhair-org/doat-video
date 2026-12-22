@@ -1,0 +1,217 @@
+{
+ "story_ar": "أب منشغل بهاتفه بينما يحاول ابنه عرض كتابه عليه، ثم يتدارك الأمر ويترك الهاتف ليحتضنه ويصلح قلبه.",
+ "silent_expect": "A father ignores his child who wants to study, realizes his neglect, puts the phone away, and embraces and teaches him.",
+ "cast": [
+  {
+   "id": "A",
+   "role": "man",
+   "label_ar": "الأب"
+  },
+  {
+   "id": "B",
+   "role": "child",
+   "label_ar": "الابن"
+  }
+ ],
+ "scenes": [
+  {
+   "at": "باش اللي عنده عشرة",
+   "place": "home",
+   "time": "evening",
+   "shot": "medium",
+   "setup": [
+    {
+     "actor": "A",
+     "x": 0.6,
+     "facing": "left",
+     "pose": "sit",
+     "prop": "phone"
+    },
+    {
+     "actor": "B",
+     "x": 0.3,
+     "facing": "right",
+     "pose": "stand",
+     "prop": "book"
+    }
+   ],
+   "beats": [
+    {
+     "at": "باش اللي عنده عشرة",
+     "actor": "A",
+     "action": "use_phone",
+     "target": "",
+     "prop": "phone",
+     "_w": 0
+    },
+    {
+     "at": "عشرين يراجعهم",
+     "actor": "B",
+     "action": "show",
+     "target": "A",
+     "prop": "book",
+     "_w": 5
+    },
+    {
+     "at": "لأن أولادنا للأسف",
+     "actor": "A",
+     "action": "use_phone",
+     "target": "",
+     "prop": "phone",
+     "_w": 8
+    },
+    {
+     "at": "راكم تشوفوا الآن",
+     "actor": "B",
+     "action": "let_down",
+     "target": "A",
+     "prop": "book",
+     "_w": 11
+    }
+   ]
+  },
+  {
+   "at": "ماذا بينا الأولياء يهتموا",
+   "place": "home",
+   "time": "evening",
+   "shot": "close",
+   "setup": [
+    {
+     "actor": "A",
+     "x": 0.5,
+     "facing": "right",
+     "pose": "sit",
+     "prop": "phone"
+    },
+    {
+     "actor": "B",
+     "x": 0.3,
+     "facing": "right",
+     "pose": "sit",
+     "prop": "book"
+    }
+   ],
+   "beats": [
+    {
+     "at": "ماذا بينا الأولياء يهتموا",
+     "actor": "B",
+     "action": "sit_alone",
+     "target": "",
+     "prop": "",
+     "_w": 22
+    },
+    {
+     "at": "ارواح مع ابنك",
+     "actor": "A",
+     "action": "notice",
+     "target": "B",
+     "prop": "",
+     "_w": 26
+    },
+    {
+     "at": "اقعد معاه",
+     "actor": "A",
+     "action": "put_down",
+     "target": "",
+     "prop": "phone",
+     "_w": 29
+    },
+    {
+     "at": "عاونه في المراجعة",
+     "actor": "A",
+     "action": "sit_beside",
+     "target": "B",
+     "prop": "",
+     "_w": 31
+    },
+    {
+     "at": "من الأولياء للأسف",
+     "actor": "B",
+     "action": "show",
+     "target": "A",
+     "prop": "book",
+     "_w": 37
+    },
+    {
+     "at": "يسقسيوا، ما هم",
+     "actor": "A",
+     "action": "nod",
+     "target": "B",
+     "prop": "",
+     "_w": 44
+    }
+   ]
+  },
+  {
+   "at": "يظن باللي التربية",
+   "place": "home",
+   "time": "night",
+   "shot": "medium",
+   "setup": [
+    {
+     "actor": "A",
+     "x": 0.4,
+     "facing": "right",
+     "pose": "sit",
+     "prop": ""
+    },
+    {
+     "actor": "B",
+     "x": 0.6,
+     "facing": "left",
+     "pose": "sit",
+     "prop": "book"
+    }
+   ],
+   "beats": [
+    {
+     "at": "يظن باللي التربية",
+     "actor": "A",
+     "action": "eat",
+     "target": "",
+     "prop": "",
+     "_w": 49
+    },
+    {
+     "at": "يوكل ويشرب",
+     "actor": "A",
+     "action": "put_down",
+     "target": "",
+     "prop": "",
+     "_w": 53
+    },
+    {
+     "at": "إصلاح القلب",
+     "actor": "A",
+     "action": "hug",
+     "target": "B",
+     "prop": "",
+     "_w": 63
+    },
+    {
+     "at": "ورانا في تحديات كبيرة",
+     "actor": "B",
+     "action": "heart_light",
+     "target": "B",
+     "prop": "",
+     "_w": 65
+    },
+    {
+     "at": "ولا حول ولا",
+     "actor": "A",
+     "action": "pat_head",
+     "target": "B",
+     "prop": "",
+     "_w": 71
+    }
+   ]
+  }
+ ],
+ "turn": {
+  "scene": 2,
+  "beat": 1
+ },
+ "provider": "gemini:gemini-3.5-flash-lite",
+ "quote": "باش اللي عنده عشرة، خمسطاش، عشرين يراجعهم، يضبطهم. لأن أولادنا للأسف راكم تشوفوا الآن مع الواقع اللي رانا عايشينه، وكثرة المشغلات، الملهيات، ماذا بينا الأولياء يهتموا. ارواح مع ابنك، اقعد معاه، عاونه في المراجعة، اسأل عليه، كثير من الأولياء للأسف راهم ما يدوروا، ما يسقسيوا، ما هم متحرين، ها؟ يظن باللي التربية هي يوكل ويشرب، لا هذي قادر أي واحد يديرها، لكن تربـ، إصلاح القلب. ورانا في تحديات كبيرة الله المستعان، ولا حول ولا قوة إلا بالله.",
+ "meaning": "تربية الأبناء مسؤولية قلبية وإيمانية تتجاوز توفير الطعام والشراب إلى متابعة الحفظ والمراجعة."
+}

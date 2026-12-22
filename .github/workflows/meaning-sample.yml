@@ -59,6 +59,9 @@ jobs:
           export PYTHONUNBUFFERED=1
           MODE=$(python3 -c "import json;print(json.load(open('samples/run.json')).get('mode','meaning'))")
           STAGE=$(python3 -c "import json;print(json.load(open('samples/run.json')).get('stage','full'))")
+          SEED=$(python3 -c "import json;print(json.load(open('samples/run.json')).get('seed',''))")
+          if [ -n "$SEED" ] && [ -d "$SEED" ]; then mkdir -p work && cp "$SEED"/* work/; fi
+          export STORY_FIX=$(python3 -c "import json;print(json.load(open('samples/run.json')).get('fix',''))")
           if [ "$MODE" = "story" ]; then ./make_story.sh "$CID" "$IID" work out "$STAGE" 2>&1 | tee out-log.txt
           else ./make_meaning.sh "$CID" "$IID" work out 2>&1 | tee out-log.txt; fi
       - name: تشفير النتيجة ووضعها في meaning-out

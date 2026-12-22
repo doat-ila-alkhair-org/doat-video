@@ -65,7 +65,7 @@ class Scene:
 
     # ── تقييم الزمن ──
     def update(self, t):
-        self._drops = None; self.door_open = 0.; self.plant = None; self.tv_on = False; self.floor = []
+        self._drops = None; self.door_open = 0.; self.plant = None; self.tv_on = False; self.floor = []; self.warm = 0.
         for ch in self.cast.values():                 # كل إطار يُحسب من البداية: نفس النتيجة مهما كان ترتيب الإطارات
             ch.p = dict(ch.base); ch._busy = False; ch.x, ch.facing, ch.hold = ch.x0, ch.f0, dict(ch.hold0); ch.heart = 0.; ch.glow = 0.
             ch.solve(GROUND)
@@ -93,8 +93,9 @@ class Scene:
                 if ch.p.get("hp_f", 0) < 1: ch.x += 2.5 * math.sin(ph * .4)
 
     def put_on_floor(self, ch, prop, tgt=None, quiet=False):
-        x = (tgt.x - tgt.facing * -1 * 0 + (ch.x - tgt.x) * .45) if tgt else ch.x + ch.facing * 120 * ch.scale
-        if not any(abs(fx - x) < 40 and pp.kind == prop.kind for fx, pp in self.floor): self.floor.append((x, prop))
+        """على الأرض قدّام الشخص المقصود (جهة وجهه)، لا فوقه؛ وما يكونش زوج من نفس الشيء."""
+        x = tgt.x + tgt.facing * .34 * 420 * tgt.scale if tgt else ch.x + ch.facing * .3 * 420 * ch.scale
+        if not any(pp.kind == prop.kind for _, pp in self.floor): self.floor.append((x, prop))
 
     def focus(self, t, ids=None):
         if ids is None:
@@ -276,7 +277,7 @@ class Scene:
             for q in sel: q.solve(GROUND)
             xa, xb = min(q.x for q in sel), max(q.x for q in sel); fx = (xa + xb) / 2
             top = min(q.j["head"][1] for q in sel); fy = (top + GROUND) / 2
-            z = max(1.5, min(2.3, W * .8 / ((xb - xa) + 300))) * (1 + .05 * prog); sy = 720
+            z = max(1.9, min(2.6, W * .82 / ((xb - xa) + 280))) * (1 + .05 * prog); sy = 760
         elif kind == "close":
             ch = self.cast.get(next(iter(ids), None)) if ids else None
             ch = ch or min(self.cast.values(), key=lambda q: abs(q.x - fx)) if self.cast else None
@@ -286,12 +287,12 @@ class Scene:
                 z = min(2.7, 1.55 / max(.6, ch.R["h"]) * (1.15 if sitting else 1.)) * (1 + .05 * prog); sy = 700
             else: fy, z, sy = GROUND, 2., 1255
         elif kind == "wide":
-            fx, fy, z, sy = W / 2 + (fx - W / 2) * .25, GROUND, 1.0 * (1 + .03 * prog), 1250
+            fx, fy, z, sy = W / 2 + (fx - W / 2) * .4, GROUND, 1.2 * (1 + .03 * prog), 1255
         else:
             if ids is not None and len(self.cast) <= 3:          # المتوسطة تبين كل من في المشهد
                 xs = [q.x for q in self.cast.values()]; xa, xb = min(xs), max(xs); fx = (xa + xb) / 2
             span = (xb - xa) + 420 * .7
-            z = max(1.3, min(1.85, W * .86 / span)) * (1 + .04 * prog); fy = GROUND; sy = 1250
+            z = max(1.55, min(2.1, W * .9 / span)) * (1 + .04 * prog); fy = GROUND; sy = 1255
         fx += 14 * math.sin(t * .35 + self.t0)            # انجراف خفيف حتى لا تتجمد الصورة
         fx = max(W / (2 * z) - 120, min(W - W / (2 * z) + 120, fx))
         return fx, fy, z, sy
@@ -330,8 +331,10 @@ class Scene:
     def light(self, c, t):
         """ضوء ولون حسب الوقت، وتظليل الأطراف حتى تتجه العين للوسط."""
         tint = {"day": (col(255, 236, 190), .05), "evening": (col(255, 150, 70), .12), "night": (col(30, 50, 110), .2)}.get(self.time)
-        c.drawRect(skia.Rect(0, 0, W, GROUND + 70), P(tint[0], tint[1]))
-        vg = skia.Paint(Shader=skia.GradientShader.MakeRadial((W / 2, 700), 900, [0x00000000, 0x66000000], [0.55, 1.0]))
+        c.drawRect(skia.Rect(0, 0, W, GROUND + 70), P(tint[0], tint[1] * (1 - self.warm)))
+        if self.warm > 0:      # لحظة الأثر: ضوء دافئ ذهبي
+            c.drawRect(skia.Rect(0, 0, W, GROUND + 70), skia.Paint(Shader=skia.GradientShader.MakeRadial((W / 2, 760), 900, [col(255, 214, 140), col(255, 170, 80)], [0., 1.]), Alphaf=.16 * self.warm))
+        vg = skia.Paint(Shader=skia.GradientShader.MakeRadial((W / 2, 700), 900, [0x00000000, 0x66000000 if self.warm < .5 else 0x33000000], [0.55, 1.0]))
         c.drawRect(skia.Rect(0, 0, W, GROUND + 70), vg)
 
     def diamond(self, c, t):

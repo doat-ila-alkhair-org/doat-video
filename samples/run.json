@@ -2,7 +2,9 @@
  "contentId": "nOkuyxW2QRHYsxRoTCtH2A",
  "itemId": "ZaEuKyq-v8grINR_98zDpw",
  "mode": "story",
- "stage": "keyframes",
- "try": 20,
- "note": "عينة 3 المرحلة الأولى: فائدة تربية الأبناء (فيها أشخاص وفعل يُرى). لا ترسل لأحد."
+ "stage": "full",
+ "try": 21,
+ "note": "عينة 3 المرحلة الأولى: فائدة تربية الأبناء (فيها أشخاص وفعل يُرى). لا ترسل لأحد.",
+ "seed": "samples/seed",
+ "fix": "Reviewer notes: 1) at «يوكل ويشرب» the FATHER gives or puts down the meal in front of the CHILD (target the child) and the CHILD eats, still sad; the father must not eat. 2) End with the father hugging the child, then heart_light on the child, as the very last beats, nothing after them. 3) Keep the opening with the phone, the child showing the book, the disappointment, and the turn at «ارواح مع ابنك» (notice, then put_down the phone, then sit_beside). 4) The passage now starts at «لأن أولادنا للأسف»: re-time every beat to phrases of this quote."
 }

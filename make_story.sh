@@ -5,7 +5,11 @@ set -euo pipefail
 CID="$1"; IID="$2"; WORK="$3"; OUT="$4"; MODE="${5:-full}"
 mkdir -p "$WORK" "$OUT"
 python3 rooms/listen.py  "$CID" "$IID" "$WORK"          # ١ الاستماع
-python3 rooms/story.py   "$WORK"                         # ٢ الفائدة والسيناريو (مدقق بالكود)
+if [ -n "${STORY_FIX:-}" ] && [ -f "$WORK/scenario.json" ]; then   # إعادة سيناريو موجود بملاحظات المراجعة
+  python3 rooms/story.py "$WORK" --fix "$STORY_FIX"
+else
+  python3 rooms/story.py   "$WORK"                       # ٢ الفائدة والسيناريو (مدقق بالكود)
+fi
 python3 rooms/script.py  "$WORK"                         # ٣ توقيت كل كلمة
 python3 rooms/animate.py "$WORK" "$OUT" --keyframes      # لقطات ثابتة
 if ! python3 rooms/story_check.py "$WORK" "$OUT"; then   # ٤ القصة بلا صوت: إن لم تُفهم يُعاد السيناريو مرة بملاحظة النموذج
@@ -26,4 +30,9 @@ if [ "$MODE" = "keyframes" ]; then
   exit 0
 fi
 python3 rooms/animate.py "$WORK" "$OUT"                  # ٥ التركيب
+# فحص بلا صوت على الفيديو النهائي نفسه (8 إطارات موزعة)
+DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$OUT/video.mp4")
+mkdir -p "$OUT/vcheck"; for k in 0 1 2 3 4 5 6 7; do ffmpeg -v error -y -ss $(python3 -c "print(round(($DUR-2.4)*($k+.5)/8,2))") -i "$OUT/video.mp4" -frames:v 1 "$OUT/vcheck/key_$k.jpg"; done
+cp "$OUT/silent_check.json" "$OUT/silent_check_keyframes.json" 2>/dev/null || true
+python3 rooms/story_check.py "$WORK" "$OUT/vcheck" || true
 python3 rooms/review.py  "$WORK" "$OUT"                  # ٦ المراجعة

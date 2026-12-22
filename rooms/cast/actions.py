@@ -45,9 +45,11 @@ def a_idle(ch, u, sc, b, t):
 
 def a_walk_to(ch, u, sc, b, t):
     x0 = b.start["x"]; x1 = reach_x(ch, sc.cast[b.target], getattr(b, "gap", .32)) if b.target in sc.cast else sc.anchor(b.target, b.x)
+    if b.target in sc.cast and abs(x1 - sc.cast[b.target].x) > abs(x0 - sc.cast[b.target].x): x1 = x0   # قريب أصلًا: لا يرجع للخلف
     e = inout(u); ch.x = x0 + (x1 - x0) * e; face_to(ch, x1 if abs(x1 - x0) > 2 else ch.x + ch.facing)
     ph = abs(x1 - x0) * e / (90 * ch.scale) * math.pi
     ch.p = lerp_pose(walk_pose(ph), STAND, seg(u, .88, 1.)) if abs(x1 - x0) > 4 else pose()
+    if b.target in sc.cast and abs(x1 - x0) <= 4: face_to(ch, sc.cast[b.target].x)
     if u > .88 and abs(x1 - x0) > 4: ch.p["lean"] = ch.p.get("lean", 0) + .06 * math.sin((u - .88) / .12 * math.pi) # يتوقف ويتمايل قليلًا
 
 SITP = dict(hp_f=1.62, kn_f=2.95, hp_b=1.55, kn_b=2.95, lean=.04)     # جلسة على الركبتين (جلوس الدرس)
@@ -121,14 +123,22 @@ def a_sit_beside(ch, u, sc, b, t):
 def a_hug(ch, u, sc, b, t):
     tgt = sc.cast.get(b.target)
     if not tgt: return a_idle(ch, u, sc, b, t)
-    gx = reach_x(ch, tgt, .17)
-    x0 = b.start["x"]
-    if u < .4: ch.x = x0 + (gx - x0) * seg(u, 0, .4); ch.p = walk_pose(u * 12) if abs(gx - x0) > 6 else STAND
+    low = seated(tgt)
+    gx = tgt.x - tgt.facing * .05 * 420 * tgt.scale if low else reach_x(ch, tgt, .17)
+    x0 = b.start["x"]; was_seated = seated(ch)
+    if u < .4 and abs(gx - x0) > 6 and not was_seated: ch.x = x0 + (gx - x0) * seg(u, 0, .4); ch.p = walk_pose(u * 12)
+    elif was_seated: ch.x = x0 + (tgt.x + (x0 - tgt.x) * .55 - x0) * seg(u, 0, .4)     # جالس: يقترب وهو جالس
     else: ch.x = gx if abs(gx - x0) > 6 else x0
-    face_to(ch, tgt.x); tgt.facing = -ch.facing
+    face_to(ch, tgt.x); tgt.facing = -ch.facing if not low else tgt.facing
     k = seg(u, .35, .6)
-    if u >= .4: ch.p = pose(sh_f=1.3 * k, el_f=1.2 * k, sh_b=1.2 * k, el_b=1.3 * k, lean=.12 * k, head=.15 * k)
-    tgt.p = arms(tgt.p, sh_f=1.2 * k, el_f=1.2 * k, sh_b=1.1 * k, el_b=1.2 * k, head=.1 * k)
+    sc.floor[:] = [(x, pp) for x, pp in sc.floor if pp.kind != "meal" or u < .3]
+    if low:     # الجالس يُحضن من جنبه والحاضن ينزل على ركبتيه
+        base = pose(**SITP) if (was_seated or u >= .4) else ch.p
+        ch.p = arms(base, sh_f=1.15 * k, el_f=1.25 * k, sh_b=1.0 * k, el_b=1.3 * k, lean=.25 * k, head=.35 * k)
+        tgt.p = arms(tgt.p, head=-.15 * k, lean=tgt.p.get("lean", 0) * (1 - k))
+    else:
+        if u >= .4: ch.p = pose(sh_f=1.3 * k, el_f=1.2 * k, sh_b=1.2 * k, el_b=1.3 * k, lean=.12 * k, head=.15 * k)
+        tgt.p = arms(tgt.p, sh_f=1.2 * k, el_f=1.2 * k, sh_b=1.1 * k, el_b=1.2 * k, head=.1 * k)
 
 def a_kiss_head(ch, u, sc, b, t):
     tgt = sc.cast.get(b.target)
@@ -198,7 +208,7 @@ def a_show(ch, u, sc, b, t):
     if b.prop: ch.hold["f"] = ch.hold.get("f") or Prop(b.prop)
     if tgt and u < .4:
         tmp = Beat(b.actor, "walk_to", b.t0, b.t1, b.target); tmp.start = b.start; tmp.gap = .3; a_walk_to(ch, u / .4, sc, tmp, t)
-        ch.p.update(sh_f=.9, el_f=.9)
+        ch.p.update(sh_f=.9, el_f=.9); face_to(ch, tgt.x)
         return
     if tgt: face_to(ch, tgt.x)
     k = antic(u, .4, .65); bounce = .03 * math.sin(t * 7) * seg(u, .6, .7) * (1 - seg(u, .85, 1.))
@@ -240,12 +250,13 @@ def a_notice(ch, u, sc, b, t):
     ch.glow = 0.; hp = ch.hold.get("f")
     ch.p = arms(ch.p, head=ch.p.get("head", 0) * (1 - seg(u, 0, .3)) - .15 * k, lean=ch.p.get("lean", 0) * (1 - seg(u, 0, .3)) - .05 * k,
                 sh_f=(ch.p.get("sh_f", 0)) * (1 - seg(u, .2, .6)), el_f=ch.p.get("el_f", 0) * (1 - seg(u, .2, .6)))
-    if hp and hp.kind == "phone" and u > .5: sc.put_on_floor(ch, ch.hold.pop("f"))
+    later = any(o.actor == b.actor and o.action == "put_down" and o.t0 > b.t0 for o in sc.beats)
+    if hp and hp.kind == "phone" and u > .5 and not later: sc.put_on_floor(ch, ch.hold.pop("f"))
 
 def a_put_down(ch, u, sc, b, t):
     """يحط ما في يده (الهاتف، الصحن) على الأرض أو قدّام شخص، ويرجع واقف."""
     bend = seg(u, 0, .45) * (1 - seg(u, .6, 1.))
-    if b.prop and u < .5: ch.hold["f"] = ch.hold.get("f") or Prop(b.prop)
+    if b.prop and u < .5 and not ch.hold.get("f") and not any(pp.kind == b.prop for _, pp in sc.floor): ch.hold["f"] = Prop(b.prop)
     tgt = sc.cast.get(b.target)
     if tgt: face_to(ch, tgt.x)
     ch.p = arms(ch.p, lean=max(.0, ch.p.get("lean", 0)) + .5 * bend, sh_f=.6 * bend, el_f=.1, head=.35 * bend); ch.glow = 0.
@@ -261,13 +272,13 @@ def a_pat_head(ch, u, sc, b, t):
 
 def a_eat(ch, u, sc, b, t):
     """ياكل: صحن قدّامه واليد تروح للفم. (الأكل والشرب: ما يكفيش وحده)"""
-    sc.put_on_floor(ch, Prop("meal"), None, quiet=True)
+    if not any(pp.kind == "meal" for _, pp in sc.floor): sc.floor.append((ch.x + ch.facing * .34 * 420 * ch.scale, Prop("meal")))
     bite = max(0, math.sin(t * 3.2)); ch.p = arms(ch.p, sh_f=.4 + .9 * bite, el_f=.6 + 1.6 * bite, head=.15 + .1 * (1 - bite))
 
 def a_heart_light(ch, u, sc, b, t):
     """قلب ذهبي يضيء في صدر الشخص (رمز لإصلاح القلب)."""
     tgt = sc.cast.get(b.target) or ch
-    tgt.heart = max(tgt.heart, antic(u, 0, .6) * (1 + .06 * math.sin(t * 4)))
+    tgt.heart = max(tgt.heart, antic(u, 0, .6) * (1 + .06 * math.sin(t * 4))); sc.warm = max(sc.warm, seg(u, 0, .7))
 
 def a_teach(ch, u, sc, b, t):
     """يشرح: يده تشير للكتاب ورأسه يهز؛ الآخر يسمع."""
@@ -324,7 +335,7 @@ ACTIONS.update({
 })
 TARGET_ANCHORS = ["door", "left", "right", "center", "tv"]
 # أصناف للمخرج: أي لقطة لأي فعل، ومن يحمل التحول والخيبة
-CLOSE_ACTS = {"use_phone", "watch_tv", "let_down", "sit_alone", "regret", "notice", "put_down", "heart_light", "dua", "eat", "pat_head", "nod", "read", "teach", "tug"}
+CLOSE_ACTS = {"hug", "show", "use_phone", "watch_tv", "let_down", "sit_alone", "regret", "notice", "put_down", "heart_light", "dua", "eat", "pat_head", "nod", "read", "teach", "tug"}
 WIDE_ACTS = {"walk_to", "turn_away", "sit_beside", "open_door", "carry"}
 DISTRACT_ACTS = {"use_phone", "watch_tv", "turn_away", "eat"}
 SAD_ACTS = {"let_down", "sit_alone", "regret", "weak", "fall"}

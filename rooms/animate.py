@@ -133,8 +133,9 @@ HEAD = PLEX6.blob("دُعاة إلى الخير", 36); _lt = digits(re.sub(r"[.�
 SUB = PLEX6.blob((_lt if _lt.startswith("درس") else "من درس " + _lt)[:44], 28)
 SHEIKH = PLEX6.blob(st["sheikh"][:40], 28)
 def chrome(c):
-    c.drawTextBlob(HEAD[0], W / 2 - HEAD[1] / 2, 120, P(GOLD_L, .9))
-    c.drawRect(skia.Rect(W / 2 - 110, 138, W / 2 + 110, 140), P(GOLD, .6))
+    c.drawRRect(skia.RRect.MakeRectXY(skia.Rect(W / 2 - HEAD[1] / 2 - 34, 72, W / 2 + HEAD[1] / 2 + 34, 140), 34, 34), P(col(6, 44, 34), .82))
+    c.drawRRect(skia.RRect.MakeRectXY(skia.Rect(W / 2 - HEAD[1] / 2 - 34, 72, W / 2 + HEAD[1] / 2 + 34, 140), 34, 34), P(GOLD, .5, Style=skia.Paint.kStroke_Style, StrokeWidth=2))
+    c.drawTextBlob(HEAD[0], W / 2 - HEAD[1] / 2, 118, P(GOLD_L, 1.))
     c.drawTextBlob(SUB[0], W / 2 - SUB[1] / 2, 1790, P(CREAM, .85)); c.drawTextBlob(SHEIKH[0], W / 2 - SHEIKH[1] / 2, 1836, P(GOLD_L, .8))
 
 def lower(c):
@@ -155,13 +156,7 @@ def frame(c, t, captions=True):
     i = max(0, next((k for k, s in enumerate(scenes) if t < s.t1), len(scenes) - 1))
     s = scenes[i]
     tt = max(s.t0, min(t, s.t1)); s.draw(c, tt, show_diamond=captions, shot=shot_at(s, tt))
-    # انتقال: المعيّن يكبر ثم يفتح على المشهد التالي
-    if i + 1 < len(scenes) and t > s.t1 - .35:
-        k = (t - (s.t1 - .35)) / .35; r = 40 + 1400 * ease(k) ** 2
-        c.drawCircle(W / 2, 760, r, P(col(8, 74, 58), min(1, k * 1.6)))
-    if i > 0 and t < s.t0 + .35:
-        k = (t - s.t0) / .35; r = 1500 * (1 - ease(k))
-        c.drawCircle(W / 2, 760, r, P(col(8, 74, 58), 1 - k))
+    # قطع نظيف بين المشاهد (لا شاشة خضراء فارغة)
     lower(c); chrome(c)
     if captions: caption(c, t)
     if t > END - OUTRO: outro(c, t)
@@ -213,6 +208,23 @@ ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fm
 for f in range(int((t_b - t_a) * FPS)):
     ff.stdin.write(render_at(t_a + f / FPS).tobytes())
 ff.stdin.close(); ff.wait()
+if not CLIP:     # فحص ذاتي كل نصف ثانية: أشياء مكررة، تراكب الشخصيات، إطار فارغ
+    qa = []
+    for k in range(int(END * 2)):
+        t = k / 2.
+        if t > END - OUTRO: break
+        img = render_at(t, False); arr = np.frombuffer(img.tobytes(), np.uint8).reshape(H, W, 4)[:GROUND, :, :3]
+        if arr.std() < 8: qa.append(f"{t:.1f}s: blank frame")
+        sc_ = scenes[max(0, next((i for i, s_ in enumerate(scenes) if t < s_.t1), len(scenes) - 1))]
+        kinds = [pp.kind for _, pp in sc_.floor] + [pp.kind for ch in sc_.cast.values() for pp in ch.hold.values()]
+        for kd in set(kinds):
+            if kinds.count(kd) > 1 and kd in ("phone", "meal"): qa.append(f"{t:.1f}s: {kinds.count(kd)} x {kd}")
+        cs = sorted(sc_.cast.values(), key=lambda q: q.x)
+        for a_, b_ in zip(cs, cs[1:]):
+            busy = any(bb.action in ("hug", "kiss_head", "pat_head", "tug", "give", "help_up") and sc_.cast.get(bb.target) in (a_, b_) and bb.t0 <= t <= bb.t1 for bb in sc_.beats)
+            if not busy and b_.x - a_.x < 420 * .28: qa.append(f"{t:.1f}s: {a_.id}/{b_.id} overlap")
+    json.dump(qa, open(os.path.join(OUT, "qa.json"), "w"), ensure_ascii=False, indent=1)
+    print("الفحص الذاتي:", len(qa), "ملاحظة", qa[:8])
 if ff.returncode: sys.exit("FFmpeg فشل")
 if not CLIP:
     b0 = scenes[0].beats[0] if scenes[0].beats else None

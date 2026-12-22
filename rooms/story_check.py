@@ -10,7 +10,7 @@ sc = json.load(open(os.path.join(work, "scenario.json")))
 keys = sorted(glob.glob(os.path.join(out, "key_*.jpg")))
 key = os.environ.get("GEMINI_API_KEY")
 if not key or not keys: print("فحص القصة: غير متاح"); sys.exit(0)
-parts = [{"text": ("These are frames, in order, from a short silent animation with flat faceless characters (no text, no sound). "
+parts = [{"text": ("These are frames, in order, from a short silent animation with flat faceless characters (no sound; ignore any caption text). "
                    "First, describe in 2-3 English sentences the story you see happening, as a viewer who knows nothing else. "
                    f"Then rate 0-10 how clearly this silent story conveys this lesson: \"{sc.get('meaning')}\" (expected: \"{sc.get('silent_expect')}\"). "
                    "Be strict: 8+ only if a normal viewer would get the lesson from the images alone. List what is confusing. "
