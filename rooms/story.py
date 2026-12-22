@@ -210,14 +210,23 @@ def validate(sc):
     return err
 
 
-sc, tries, errs = None, 4, []
+sc, tries, errs, best = None, 4, [], None
 for k in range(tries):
-    u2 = USER2 + (("\nYour previous JSON had these errors, fix all of them:\n- " + "\n- ".join(errs[:15])) if errs else "")
-    sc, who = ask_json(SYS2, u2)
-    if not sc: continue
+    u2 = USER2
+    if errs and sc:     # نرجّع له سيناريوه السابق ليصلح الأخطاء فقط، بدل ما يبدأ من الصفر
+        prev = json.dumps({kk: v for kk, v in sc.items() if kk not in ("_gaps",)}, ensure_ascii=False)
+        prev = re.sub(r',\s*"_w":\s*\d+', "", prev)
+        u2 += "\nYour previous JSON:\n" + prev + "\nKeep it and fix ONLY these errors (return the whole corrected JSON):\n- " + "\n- ".join(errs[:15])
+    new_sc, who_ = ask_json(SYS2, u2)
+    if not new_sc: continue
+    sc, who = new_sc, who_
     errs = validate(sc)
+    hard = [e for e in errs if not e.startswith("GAP:")]
+    if best is None or (len(hard), len(errs)) < (len(best[1]), len(best[2])): best = (json.loads(json.dumps(sc)), hard, errs, who)
     print(f"السيناريو {k + 1}: {'سليم' if not errs else str(len(errs)) + ' أخطاء'}", flush=True)
     if not errs: break
+if best and errs:       # نحتفظ بأحسن محاولة
+    sc, _, errs, who = best; errs = validate(sc)
 if sc and errs and all(e.startswith("GAP:") for e in errs):     # الإيقاع وحده: المخرج يغطيه بتبديل اللقطات
     print("ملاحظة: بقيت فجوات بلا فعل جديد، تغطيها اللقطات:", len(errs), flush=True); sc["_gaps"] = errs; errs = []
 if not sc or errs:
