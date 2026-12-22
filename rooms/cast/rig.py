@@ -87,7 +87,7 @@ class Character:
         c.drawOval(skia.Rect(j["af"][0] - .03 * s, j["af"][1] - .018 * s, j["af"][0] + .05 * s * f, j["af"][1] + .012 * s).makeSorted(), P(SHOE))
         # الجذع: ثوب من الكتفين إلى الركبتين (يتبع الرجلين)
         nx, ny = j["neck"]; hx, hy = j["hip"]; lean = j["lean"]
-        w_sh, w_hip = .08 * s, (.14 if fem else .125) * s
+        w_sh, w_hip = .08 * s, (.15 if fem else .14) * s
         px, py = math.cos(lean), math.sin(lean) * f          # عمودي على الجذع
         mid = lambda a, b, t: (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
         hem = .96 if fem else .86                                # ثوب طويل إلى الكعبين (قصّة A) وليس رجلين رقيقتين
@@ -98,7 +98,7 @@ class Character:
         body.lineTo(hx + px * w_hip, hy + py * w_hip)
         front_x = max(kf2[0], kb2[0]) if f > 0 else min(kf2[0], kb2[0]); back_x = min(kf2[0], kb2[0]) if f > 0 else max(kf2[0], kb2[0])
         hem_y = max(kf2[1], kb2[1])
-        flare = (.03 if seat else .085) * s
+        flare = (.03 if seat else .11) * s
         if seat:   # جالس: الثوب يغطي الفخذين والركبتين حتى الأرض
             kx = max(j["kf"][0], j["kb"][0]) if f > 0 else min(j["kf"][0], j["kb"][0])
             body.lineTo(kx + f * .06 * s, min(j["kf"][1], j["kb"][1]) - .02 * s); body.lineTo(kx + f * .07 * s, ground_y - .005 * s)

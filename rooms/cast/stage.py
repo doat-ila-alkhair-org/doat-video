@@ -65,9 +65,9 @@ class Scene:
 
     # ── تقييم الزمن ──
     def update(self, t):
-        self._drops = None; self.door_open = 0.; self.plant = None; self.tv_on = False; self.floor = []; self.warm = 0.
+        self._drops = None; self.door_open = 0.; self.plant = None; self.tv_on = False; self.floor = []; self.warm = 0.; self.stand = None
         for ch in self.cast.values():                 # كل إطار يُحسب من البداية: نفس النتيجة مهما كان ترتيب الإطارات
-            ch.p = dict(ch.base); ch._busy = False; ch.x, ch.facing, ch.hold = ch.x0, ch.f0, dict(ch.hold0); ch.heart = 0.; ch.glow = 0.
+            ch.p = dict(ch.base); ch._busy = False; ch.x, ch.facing, ch.hold = ch.x0, ch.f0, dict(ch.hold0); ch.heart = 0.; ch.glow = 0.; ch._hugging = False
             ch.solve(GROUND)
         # الأفعال بالترتيب؛ ما انتهى يترك أثره (المكان، الأداة)
         for b in sorted(self.beats, key=lambda b: b.t0):
@@ -92,9 +92,22 @@ class Scene:
                 ch.p["sh_f"] = ch.p.get("sh_f", 0.) + .03 * math.sin(ph * .7); ch.p["sh_b"] = ch.p.get("sh_b", 0.) - .03 * math.sin(ph * .7 + .5)
                 if ch.p.get("hp_f", 0) < 1: ch.x += 2.5 * math.sin(ph * .4)
 
+    def put_on_stand(self, ch, prop):
+        """كرسي المصحف (رحلة) خلف الشخص، والكتاب مفتوح عليه باحترام."""
+        if self.stand is None: self.stand = (ch.x - ch.facing * .3 * 420 * ch.scale, prop)
+
+    def draw_stand(self, c):
+        if not self.stand: return
+        x, _ = self.stand; y = GROUND - 6; w = 34
+        wood = P(col(122, 82, 48), Style=skia.Paint.kStroke_Style, StrokeWidth=9, StrokeCap=skia.Paint.kRound_Cap)
+        c.drawLine(x - w, y, x + w, y - 62, wood); c.drawLine(x + w, y, x - w, y - 62, wood)
+        bk = skia.Path(); bk.moveTo(x - w * 1.5, y - 66); bk.lineTo(x, y - 56); bk.lineTo(x + w * 1.5, y - 66); bk.lineTo(x + w * 1.5, y - 76); bk.lineTo(x, y - 66); bk.lineTo(x - w * 1.5, y - 76); bk.close()
+        c.drawPath(bk, P(col(30, 90, 70))); c.drawLine(x, y - 56, x, y - 66, P(GOLD, Style=skia.Paint.kStroke_Style, StrokeWidth=3))
+
     def put_on_floor(self, ch, prop, tgt=None, quiet=False):
         """على الأرض قدّام الشخص المقصود (جهة وجهه)، لا فوقه؛ وما يكونش زوج من نفس الشيء."""
         x = tgt.x + tgt.facing * .06 * 420 * tgt.scale if tgt else ch.x + ch.facing * .2 * 420 * ch.scale
+        if prop.kind == "book": return self.put_on_stand(ch, prop)        # الكتاب ما يتحطش في الأرض
         if not any(pp.kind == prop.kind for _, pp in self.floor): self.floor.append((x, prop))
 
     def focus(self, t, ids=None):
@@ -307,7 +320,8 @@ class Scene:
         fx, fy, z, sy = self.camera(t, shot) if cam else (W / 2, GROUND, 1., GROUND)
         c.save(); self._apply(c, fx, fy, z, sy, .82); self.background(c, t); c.restore()     # الخلفية تتحرك أبطأ: عمق
         c.save(); self._apply(c, fx, fy, z, sy)
-        for ch in sorted(self.cast.values(), key=lambda q: (q._busy, q.scale)):   # من يفعل الآن في الأمام
+        self.draw_stand(c)
+        for ch in sorted(self.cast.values(), key=lambda q: (q._hugging, q._busy, q.scale)):   # من يفعل الآن في الأمام
             ch.draw(c, GROUND)
         self.floor_props(c)
         for ch in self.cast.values(): draw_heart(c, ch)

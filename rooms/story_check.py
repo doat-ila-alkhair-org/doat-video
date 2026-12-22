@@ -14,7 +14,11 @@ parts = [{"text": ("These are frames, in order, from a short silent animation wi
                    "First, describe in 2-3 English sentences the story you see happening, as a viewer who knows nothing else. "
                    f"Then rate 0-10 how clearly this silent story conveys this lesson: \"{sc.get('meaning')}\" (expected: \"{sc.get('silent_expect')}\"). "
                    "Be strict: 8+ only if a normal viewer would get the lesson from the images alone. List what is confusing. "
-                   'Return JSON: {"story": "...", "score": 0, "confusing": ["..."], "fix": "one concrete change to the storyboard"}')}]
+                   "Then look hard at every frame for anything ODD or DISRESPECTFUL in how objects and bodies are handled: a book or Quran near the mouth, "
+                   "on the floor, or next to food; something looking like it is being eaten that is not food; limbs pointing in impossible directions; "
+                   "a hug that does not look like a hug; bodies overlapping; duplicated objects. List them in odd. "
+                   "If anything odd involves a book/Quran or disrespect, the score must be 4 or less. "
+                   'Return JSON: {"story": "...", "score": 0, "confusing": ["..."], "odd": ["..."], "fix": "one concrete change to the storyboard"}')}]
 import cv2
 for k in keys:
     im = cv2.imread(k); im = cv2.resize(im, (im.shape[1] * 512 // im.shape[0], 512))

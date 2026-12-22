@@ -24,6 +24,26 @@ def walk_pose(ph, speed=1.):
 
 def face_to(ch, x): ch.facing = 1 if x >= ch.x else -1
 
+def ik_arm(ch, tx, ty, back=False):
+    """زاويتا الكتف والمرفق حتى تصل اليد لنقطة (حركة عكسية بسيطة بذراعين)."""
+    from rig import L_UARM, L_FARM, REST_SH
+    ch.solve(1240 if not hasattr(ch, "_g") else ch._g); j = ch.j; s = j["s"]; f = ch.facing
+    sx, sy = j["neck"][0], j["neck"][1] + .02 * s
+    dx, dy = (tx - sx) * f, ty - sy; d = max(1e-3, math.hypot(dx, dy)); a, b = L_UARM * s, L_FARM * s
+    d = min(d, (a + b) * .98)
+    base = math.atan2(dx, dy)                                     # 0 = نازل، موجب = للأمام
+    cosA = (a * a + d * d - b * b) / (2 * a * d); A = math.acos(max(-1, min(1, cosA)))
+    cosB = (a * a + b * b - d * d) / (2 * a * b); B = math.acos(max(-1, min(1, cosB)))
+    ang = base - A if not back else base + A                      # المرفق للأسفل
+    el = math.pi - B if not back else -(math.pi - B)
+    return ang - REST_SH - j["lean"] * .3, el
+
+def shelve_books(ch, sc):
+    """قاعدة: يد فيها كتاب (قد يكون مصحفًا) لا تأكل ولا تحضن ولا تحطه على الأرض: الكتاب يروح لكرسي المصحف بجنبه."""
+    for side in ("f", "b"):
+        pp = ch.hold.get(side)
+        if pp and pp.kind == "book": ch.hold.pop(side); sc.put_on_stand(ch, pp)
+
 def seated(ch): return ch.p.get("hp_f", 0) > 1.4 or ch.base.get("hp_f", 0) > 1.4
 
 def reach_x(ch, tgt, gap):
@@ -114,6 +134,12 @@ def a_sit(ch, u, sc, b, t):
     k = seg(u, 0, .5); ch.p = lerp_pose(STAND, pose(**SITP, sh_f=.6, el_f=.7, head=breathe(t)), k)
 
 def a_sit_beside(ch, u, sc, b, t):
+    if b.target in sc.cast and seated(ch):          # جالس أصلًا: يتزحزح جالسًا، لا يقوم
+        tgt = sc.cast[b.target]; x1 = reach_x(ch, tgt, .42); x0 = b.start["x"]
+        if abs(x1 - tgt.x) > abs(x0 - tgt.x): x1 = x0
+        ch.x = x0 + (x1 - x0) * seg(u, 0, .8); face_to(ch, tgt.x)
+        ch.p = arms(ch.p, lift=.012 * abs(math.sin(u * math.pi * 6)) * (1 - seg(u, .7, .8)), sh_f=.6, el_f=.7)
+        return
     if b.target in sc.cast and u < .55:
         tmp = Beat(b.actor, "walk_to", b.t0, b.t1, b.target); tmp.start = b.start; tmp.gap = .42; a_walk_to(ch, u / .55, sc, tmp, t)
     else:
@@ -123,6 +149,7 @@ def a_sit_beside(ch, u, sc, b, t):
 def a_hug(ch, u, sc, b, t):
     tgt = sc.cast.get(b.target)
     if not tgt: return a_idle(ch, u, sc, b, t)
+    shelve_books(ch, sc); shelve_books(tgt, sc); ch._hugging = True
     low = seated(tgt)
     gx = tgt.x - tgt.facing * .05 * 420 * tgt.scale if low else reach_x(ch, tgt, .17)
     x0 = b.start["x"]; was_seated = seated(ch)
@@ -134,10 +161,14 @@ def a_hug(ch, u, sc, b, t):
     sc.floor[:] = [(x, pp) for x, pp in sc.floor if pp.kind != "meal" or u < .3]
     if low:     # الجالس يُحضن من جنبه والحاضن ينزل على ركبتيه
         base = pose(**SITP) if (was_seated or u >= .4) else ch.p
-        ch.p = arms(base, sh_f=1.15 * k, el_f=1.25 * k, sh_b=1.0 * k, el_b=1.3 * k, lean=.25 * k, head=.35 * k)
-        tgt.p = arms(tgt.p, head=-.15 * k, lean=tgt.p.get("lean", 0) * (1 - k))
+        ch.p = arms(base, lean=.38 * k, head=.45 * k); ch._g = 1240
+        tgt.p = arms(tgt.p, head=.2 * k, lean=.12 * k, sh_f=.9 * k, el_f=.9 * k)       # الولد يميل لصدر أبيه
+        tgt.solve(1240); tj = tgt.j; ts = tj["s"]
+        bx = tj["neck"][0] - tgt.facing * .07 * ts; by = (tj["neck"][1] * .6 + tj["hip"][1] * .4)   # ظهر الولد
+        sf, ef = ik_arm(ch, bx, by); sb, eb = ik_arm(ch, bx - ch.facing * .03 * ts, by + .04 * ts)
+        ch.p.update(sh_f=sf * k, el_f=ef * k, sh_b=sb * k, el_b=eb * k)
     else:
-        if u >= .4: ch.p = pose(sh_f=1.3 * k, el_f=1.2 * k, sh_b=1.2 * k, el_b=1.3 * k, lean=.12 * k, head=.15 * k)
+        if u >= .4: ch.p = pose(sh_f=1.05 * k, el_f=1.55 * k, sh_b=.95 * k, el_b=1.65 * k, lean=.14 * k, head=.18 * k)
         tgt.p = arms(tgt.p, sh_f=1.2 * k, el_f=1.2 * k, sh_b=1.1 * k, el_b=1.2 * k, head=.1 * k)
 
 def a_kiss_head(ch, u, sc, b, t):
@@ -165,9 +196,11 @@ def a_regret(ch, u, sc, b, t):
     k = seg(u, 0, .4); ch.p = arms(ch.p, lean=max(ch.p.get("lean", 0), .25 * k), head=.55 * k, sh_f=2.2 * k, el_f=1.9 * k, sh_b=.1)
 
 def a_dua(ch, u, sc, b, t):
+    shelve_books(ch, sc)
     k = seg(u, 0, .35); ch.p = arms(ch.p, sh_f=.75 * k, el_f=1.7 * k, sh_b=.7 * k, el_b=1.75 * k, head=-.3 * k + breathe(t))
 
 def a_rejoice(ch, u, sc, b, t):
+    shelve_books(ch, sc)
     k = seg(u, 0, .2); hop = abs(math.sin(u * math.pi * 4)) * .04 * k
     ch.p = pose(sh_f=2.6 * k, sh_b=2.4 * k, el_f=-.3, el_b=-.3, lift=hop, head=-.2 * k)
 
@@ -260,18 +293,23 @@ def a_put_down(ch, u, sc, b, t):
     tgt = sc.cast.get(b.target)
     if tgt: face_to(ch, tgt.x)
     ch.p = arms(ch.p, lean=max(.0, ch.p.get("lean", 0)) + .5 * bend, sh_f=.6 * bend, el_f=.1, head=.35 * bend); ch.glow = 0.
-    if u >= .5 and ch.hold.get("f"): sc.put_on_floor(ch, ch.hold.pop("f"), tgt)
+    if u >= .5 and ch.hold.get("f"):
+        pp = ch.hold.pop("f")
+        if pp.kind == "book": sc.put_on_stand(ch, pp)
+        else: sc.put_on_floor(ch, pp, tgt)
 
 def a_pat_head(ch, u, sc, b, t):
     tgt = sc.cast.get(b.target)
     if not tgt: return a_idle(ch, u, sc, b, t)
+    shelve_books(ch, sc)
     face_to(ch, tgt.x); k = seg(u, 0, .3) * (1 - seg(u, .9, 1.)); pat = .06 * math.sin(t * 6) * k
     low = tgt.R["h"] < ch.R["h"] * .8 or seated(tgt)
     ch.p = arms(ch.p, sh_f=(1.0 if low else 1.7) * k + pat, el_f=.5 * k, lean=ch.p.get("lean", 0) + .1 * k, head=.25 * k)
     tgt.p = arms(tgt.p, head=tgt.p.get("head", 0) - .1 * k)
 
 def a_eat(ch, u, sc, b, t):
-    """ياكل: صحن قدّامه واليد تروح للفم. (الأكل والشرب: ما يكفيش وحده)"""
+    """ياكل: صحن قدّامه واليد الفارغة تروح للفم. (الأكل والشرب: ما يكفيش وحده)"""
+    shelve_books(ch, sc)
     if not any(pp.kind == "meal" for _, pp in sc.floor): sc.floor.append((ch.x + ch.facing * .06 * 420 * ch.scale, Prop("meal")))
     bite = max(0, math.sin(t * 3.2)); ch.p = arms(ch.p, sh_f=.4 + .9 * bite, el_f=.6 + 1.6 * bite, head=.15 + .1 * (1 - bite))
 
@@ -282,10 +320,11 @@ def a_heart_light(ch, u, sc, b, t):
 
 def a_teach(ch, u, sc, b, t):
     """يشرح: يده تشير للكتاب ورأسه يهز؛ الآخر يسمع."""
-    ch.hold["b"] = ch.hold.get("b") or (ch.hold.pop("f") if ch.hold.get("f") and ch.hold["f"].kind == "book" else Prop("book"))
-    k = seg(u, 0, .2); wag = .12 * math.sin(t * 4)
-    ch.p = arms(ch.p, sh_b=.8 * k, el_b=1.0 * k, sh_f=(.95 + wag) * k, el_f=.25 * k, head=.25 + .08 * math.sin(t * 3))
     tgt = sc.cast.get(b.target)
+    has = tgt and any(pp.kind == "book" for pp in tgt.hold.values())
+    if not has: ch.hold["b"] = ch.hold.get("b") or (ch.hold.pop("f") if ch.hold.get("f") and ch.hold["f"].kind == "book" else Prop("book"))
+    k = seg(u, 0, .2); wag = .12 * math.sin(t * 4)
+    ch.p = arms(ch.p, sh_b=(0 if has else .8) * k, el_b=(0 if has else 1.0) * k, sh_f=(.95 + wag) * k, el_f=.25 * k, head=.25 + .08 * math.sin(t * 3))
     if tgt: tgt.p = arms(tgt.p, head=.3 + .06 * math.sin(t * 2.5 + 1))
 
 def a_nod(ch, u, sc, b, t):

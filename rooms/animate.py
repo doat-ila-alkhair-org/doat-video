@@ -25,6 +25,8 @@ OUTRO = 2.2; END += OUTRO - .4; STAGE_END = END - OUTRO + .4
 # ── المشاهد والأفعال في الزمن ──
 scenes = []
 raw = SC["scenes"]
+for i in range(1, len(raw)):          # نفس المكان: نفس وقت النهار (لا قفزة مفاجئة من المغرب لليل)
+    if raw[i].get("place") == raw[i - 1].get("place"): raw[i]["time"] = raw[i - 1].get("time", "day")
 starts = [0.] + [wt(min(b.get("_w", 0) for b in s["beats"])) - .25 for s in raw[1:]] + [STAGE_END]
 for i, s in enumerate(raw):
     t0, t1 = starts[i], max(starts[i] + 1.2, starts[i + 1])
@@ -50,7 +52,15 @@ def plan(sc):
         if not shots and kind == "close": kind = "medium"           # كل مشهد يبدأ بلقطة تبين المكان والناس
         ids = {beat.actor} if beat else set()
         if beat and beat.target in sc.cast and beat.target != beat.actor: ids.add(beat.target)   # فعل نحو شخص: الزوج في الصورة
+        if beat and kind == "close" and len(ids) == 1:          # قريبة على واحد وجاره لاصق: نأخذهما معًا بدل ما نقطع الجار في الحافة
+            near = [k for k, q in sc.cast.items() if k not in ids and abs(q.x0 - sc.cast[beat.actor].x0) < 420 * .75]
+            if near: ids.add(near[0])
         t = a
+        if beat and beat.action in ("show", "tug") and beat.target in sc.cast and b_ - a > 1.8:
+            m = a + (b_ - a) * .5
+            shots.append({"t0": a, "t1": m, "kind": "close", "ids": {beat.target}})        # قريبة على الملهي
+            shots.append({"t0": m, "t1": b_, "kind": "close", "ids": {beat.actor}})        # قريبة على الكتاب المتجاهَل
+            continue
         while b_ - t > 3.6:                                        # فعل طويل: نقطع إلى لقطة أخرى (رد فعل الآخر أو زاوية أوسع)
             m = t + min(3.2, (b_ - t) / 2)
             shots.append({"t0": t, "t1": m, "kind": kind, "ids": set(ids)})
@@ -106,7 +116,8 @@ def lines_of(words, maxw=W - 200, size=64):
             groups.append(cur); cur, curw = [], 0
     if cur: groups.append(cur)
     return groups
-GROUPS = lines_of(WORDS)
+CUT = re.compile(r"ـ[،,.؟!]*$")
+GROUPS = [g for g in (list(w for w in gr if not CUT.search(w["w"])) for gr in lines_of(WORDS)) if g]
 BOX = (60, 1420, W - 60, 1700)
 
 def caption(c, t):

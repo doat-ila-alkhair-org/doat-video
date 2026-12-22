@@ -34,7 +34,7 @@ fi
 python3 rooms/animate.py "$WORK" "$OUT"                  # ٥ التركيب
 # فحص بلا صوت على الفيديو النهائي نفسه (8 إطارات موزعة)
 DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$OUT/video.mp4")
-mkdir -p "$OUT/vcheck"; for k in 0 1 2 3 4 5 6 7; do ffmpeg -v error -y -ss $(python3 -c "print(round(($DUR-2.4)*($k+.5)/8,2))") -i "$OUT/video.mp4" -frames:v 1 "$OUT/vcheck/key_$k.jpg"; done
+mkdir -p "$OUT/vcheck"; for k in $(seq 0 13); do ffmpeg -v error -y -ss $(python3 -c "print(round(($DUR-2.4)*($k+.5)/14,2))") -i "$OUT/video.mp4" -frames:v 1 "$OUT/vcheck/key_$(printf %02d $k).jpg"; done
 cp "$OUT/silent_check.json" "$OUT/silent_check_keyframes.json" 2>/dev/null || true
 python3 rooms/story_check.py "$WORK" "$OUT/vcheck" || true
 python3 rooms/review.py  "$WORK" "$OUT"                  # ٦ المراجعة
