@@ -81,13 +81,13 @@ class Scene:
             ch._busy = t <= b.t1
             if t > b.t1:            # بعد الفعل: يبقى في آخر وقفة إن كانت حالة (جلوس، ركوع) وإلا يرجع واقفًا
                 if b.action in ("sit", "sit_beside", "fall", "regret", "dua", "weak", "read", "kiss_head", "hug",
-                                "use_phone", "watch_tv", "let_down", "sit_alone", "eat", "heart_light", "notice", "show"): pass
+                                "use_phone", "watch_tv", "let_down", "sit_alone", "eat", "heart_light", "notice"): pass
                 else: ch.p = dict(ch.base) if b.action not in ("help_up",) else pose()
                 if b.action == "help_up" and b.target in self.cast: self.cast[b.target].base = pose()
         for ch in self.cast.values():            # الكتاب المحمول يبقى عند الصدر (احترام، وما يبانش متدلي)
             bk = ch.hold.get("f")
             if bk and bk.kind == "book" and ch.p.get("sh_f", 0) < .6:
-                ch.p["sh_f"], ch.p["el_f"] = .8, 1.65; bk.tilt = 0.
+                ch.p["sh_f"], ch.p["el_f"] = .8, 1.4; bk.tilt = 0.          # عند الصدر، بعيد عن الفم
         for ch in self.cast.values():            # حياة خفيفة: تنفس، ميل الوزن، الذراعان تتأرجحان قليلًا
             ph = t * 1.9 + ch.x0 * .013
             ch.p["head"] = ch.p.get("head", 0.) + .02 * math.sin(ph * 1.1)
