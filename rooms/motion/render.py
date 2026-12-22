@@ -121,8 +121,13 @@ def gem(c, x, y, r, base, a, inner=.5, crust=0., dark_core=0.):
         lam *= (1 - .65 * dark_core)
         fc = col(int(min(255, br * lam + 30 * inner)), int(min(255, bg * lam + 22 * inner)), int(min(255, bb * lam + 10 * inner)))
         fp = skia.Path(); fp.moveTo(*p1); fp.lineTo(*p2); fp.lineTo(*p3); fp.close(); c.drawPath(fp, P(fc, a))
-    cr = r * .38 * (.6 + inner)                                    # الضوء الداخلي يبان عبر الأوجه
-    c.drawCircle(mid[0], mid[1], cr, glow(col(255, 244, 210), a * inner * (1 - dark_core), cr * .8))
+    cr = r * .38 * (.6 + inner)                                    # الضوء الداخلي يبان عبر الأوجه، على شكل قلب
+    c.drawCircle(mid[0], mid[1], cr, glow(col(255, 244, 210), a * inner * (1 - dark_core) * .7, cr * .8))
+    hr = r * .34; hx0, hy0 = x, y + r * .05
+    hp_ = skia.Path(); hp_.moveTo(hx0, hy0 + hr * .9)
+    hp_.cubicTo(hx0 - hr * 1.6, hy0 - hr * .1, hx0 - hr * .7, hy0 - hr * 1.3, hx0, hy0 - hr * .45)
+    hp_.cubicTo(hx0 + hr * .7, hy0 - hr * 1.3, hx0 + hr * 1.6, hy0 - hr * .1, hx0, hy0 + hr * .9)
+    c.drawPath(hp_, P(col(255, 236, 190) if dark_core < .5 else col(60, 40, 20), a * (.35 + .55 * inner) * (1 - .5 * dark_core)))
     outline = skia.Path(); outline.moveTo(*top); outline.lineTo(*rt); outline.lineTo(*bot); outline.lineTo(*lf); outline.close()
     c.drawPath(outline, P(col(255, 246, 220), a * .7, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1, r * .05)))   # حافة (rim)
     for (p1, p2) in ((top, mid), (rt, mid), (bot, mid), (lf, mid)):
@@ -157,13 +162,23 @@ def figure(c, hx, hy, h, color, a, bow=0., lean=0., arm=0.):
     c.drawCircle(hx_, hy_, r, P(color, a * .3)); c.drawCircle(hx_, hy_, r, P(color, a * .9, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1.2, h * .007)))
     c.drawCircle(hx_, hy_, r * 1.1, glow(color, a * .25, r * .5))
 
+def phone_icon(c, x, y, w_, h_, a, k=0.):
+    """هاتف يُعرف: إطار داكن، شاشة مضيئة، مستطيلات تطبيقات ونقطة إشعار حمراء."""
+    c.drawRRect(skia.RRect.MakeRectXY(skia.Rect(x - w_, y - h_, x + w_, y + h_), w_ * .35, w_ * .35), P(col(20, 24, 30), a))
+    c.drawRRect(skia.RRect.MakeRectXY(skia.Rect(x - w_ * .8, y - h_ * .82, x + w_ * .8, y + h_ * .82), w_ * .2, w_ * .2), P(col(150, 205, 255), a))
+    for j in range(3):
+        c.drawRect(skia.Rect(x - w_ * .6, y - h_ * .6 + j * h_ * .42, x + w_ * (.6 if j != 1 else .2), y - h_ * .38 + j * h_ * .42), P(col(240, 250, 255), a * .8))
+    if k > .5: c.drawCircle(x + w_ * .75, y - h_ * .8, w_ * .32, P(col(230, 70, 60), a))
+    c.drawCircle(x, y, w_ * 2.4, glow(COLD, a * .28, w_))
+
 def embrace_arm(c, pp, pc, a):
     """ذراع الوالد من كتفه تلفّ كتفي الولد."""
     hP, hC = FIG_P * pp[2], FIG_C * pc[2]
     s0 = (pp[0] + hP * .12, pp[1] - hP * .15); e0 = (pc[0] + hC * .12, pc[1] - hC * .14)
-    ap = skia.Path(); ap.moveTo(*s0); ap.cubicTo(s0[0] + hP * .12, s0[1] - hP * .02, e0[0] - hC * .05, e0[1] - hC * .16, *e0)
-    c.drawPath(ap, P(CREAM, a * .85, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1.5, hP * .018), StrokeCap=skia.Paint.kRound_Cap))
-    c.drawPath(ap, glow(CREAM, a * .3, hP * .012))
+    ap = skia.Path(); ap.moveTo(*s0); ap.cubicTo(s0[0] + hP * .08, s0[1] + hP * .02, e0[0] - hC * .18, e0[1] - hC * .06, *e0)
+    c.drawPath(ap, P(CREAM, a * .7, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1.5, hP * .012), StrokeCap=skia.Paint.kRound_Cap))
+    c.drawPath(ap, glow(CREAM, a * .25, hP * .01))
+    c.drawCircle(e0[0], e0[1], hP * .016, P(CREAM, a * .7))
 
 def outside(c, t, cam, S):
     for (x, y, z, k) in STARS:
@@ -185,6 +200,9 @@ def outside(c, t, cam, S):
                              PathEffect=None if lit else skia.DashPathEffect.Make([10 * pa[2] + 2, 14 * pa[2] + 2], 0)))
             gem(c, pa[0], pa[1], 22 * pa[2] * sc_, CREAM, al, inner=.8 if lit else .2)
             gem(c, pb[0], pb[1], 18 * pb[2] * sc_, GOLD, al, inner=.9 if lit else .15, dark_core=0 if lit else .6)
+    if S["net"] > 0:          # الزوج نتاعنا يبقى مميّز وسط الأسر
+        pc0 = proj(HC, cam)
+        if pc0: c.drawCircle(pc0[0] - 100 * pc0[2], pc0[1] - 60 * pc0[2], 420 * pc0[2], glow(GOLD_L, .18 * S["net"], 160 * pc0[2]))
     # الوالد يتجر على مراحل، ثم يتحرر ويقرب
     drag = S["drag"]; app = S["approach"]
     hp = HP + np.array([-330 * drag, 30 * drag, 120 * drag]) * (1 - app) + np.array([170, 60, 0]) * app
@@ -219,10 +237,13 @@ def outside(c, t, cam, S):
             pr = proj((x, y, z), cam)
             if not pr: continue
             a = (S["distract"] if S["scatter"] == 0 else (1 - S["scatter"])) * (.45 + .55 * k)
-            w_, h_ = 6 * pr[2], 10 * pr[2]; tx_, ty_ = -math.sin(ang) * 30 * pr[2], math.cos(ang) * 16 * pr[2]
+            w_, h_ = 11 * pr[2], 19 * pr[2]; tx_, ty_ = -math.sin(ang) * 30 * pr[2], math.cos(ang) * 16 * pr[2]
             c.drawLine(pr[0], pr[1], pr[0] - tx_, pr[1] - ty_, P(COLD, a * .3, Style=skia.Paint.kStroke_Style, StrokeWidth=2.5 * pr[2], StrokeCap=skia.Paint.kRound_Cap))
-            c.drawRRect(skia.RRect.MakeRectXY(skia.Rect(pr[0] - w_, pr[1] - h_, pr[0] + w_, pr[1] + h_), 2 * pr[2], 2 * pr[2]), P(col(210, 235, 255), a))
-        if pp: c.drawCircle(pp[0], pp[1] - 120 * pp[2], 120 * pp[2], glow(COLD, .25 * S["distract"], 50 * pp[2]))   # ضوء الشاشات على الوجه
+            phone_icon(c, pr[0], pr[1], w_, h_, a, k)
+        if pp and S["distract"] > 0:      # هاتف بين يديه ورأسه نازل عليه، وضوءه على وجهه
+            hP = FIG_P * pp[2]; fx_, fy_ = pp[0] + hP * .1, pp[1] - hP * .08
+            c.drawCircle(fx_, fy_ - hP * .12, hP * .14, glow(COLD, .35 * S["distract"], hP * .06))
+            phone_icon(c, fx_, fy_, hP * .028, hP * .048, S["distract"], 1.)
     # التحديات: نقاط داكنة تدور، وحلقة نور تحمي الاثنين
     if pc and S["guard"] > 0:
         cxm = (pc[0] + (pp[0] if pp else pc[0])) / 2; cym = pc[1] - 40 * pc[2]
