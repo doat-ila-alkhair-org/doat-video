@@ -84,6 +84,10 @@ class Scene:
                                 "use_phone", "watch_tv", "let_down", "sit_alone", "eat", "heart_light", "notice", "show"): pass
                 else: ch.p = dict(ch.base) if b.action not in ("help_up",) else pose()
                 if b.action == "help_up" and b.target in self.cast: self.cast[b.target].base = pose()
+        for ch in self.cast.values():            # الكتاب المحمول يبقى عند الصدر (احترام، وما يبانش متدلي)
+            bk = ch.hold.get("f")
+            if bk and bk.kind == "book" and ch.p.get("sh_f", 0) < .6:
+                ch.p["sh_f"], ch.p["el_f"] = .8, 1.65; bk.tilt = 0.
         for ch in self.cast.values():            # حياة خفيفة: تنفس، ميل الوزن، الذراعان تتأرجحان قليلًا
             ph = t * 1.9 + ch.x0 * .013
             ch.p["head"] = ch.p.get("head", 0.) + .02 * math.sin(ph * 1.1)
@@ -94,7 +98,11 @@ class Scene:
 
     def put_on_stand(self, ch, prop):
         """كرسي المصحف (رحلة) خلف الشخص، والكتاب مفتوح عليه باحترام."""
-        if self.stand is None: self.stand = (ch.x - ch.facing * .3 * 420 * ch.scale, prop)
+        if self.stand is None:            # خلف الشخص وبعيد عن الطعام
+            x = ch.x - ch.facing * .5 * 420 * ch.scale
+            for fx, pp in self.floor:
+                if pp.kind == "meal" and abs(fx - x) < 260: x = fx + (260 if x >= fx else -260)
+            self.stand = (max(80, min(W - 80, x)), prop)
 
     def draw_stand(self, c):
         if not self.stand: return

@@ -251,10 +251,12 @@ def a_tug(ch, u, sc, b, t):
     """يشد ثوب الشخص مرتين أو ثلاث؛ الآخر لا يلتفت."""
     tgt = sc.cast.get(b.target)
     if tgt and u < .35:
-        tmp = Beat(b.actor, "walk_to", b.t0, b.t1, b.target); tmp.start = b.start; tmp.gap = -.08 if seated(tgt) else .2; a_walk_to(ch, u / .35, sc, tmp, t); return
+        tmp = Beat(b.actor, "walk_to", b.t0, b.t1, b.target); tmp.start = b.start; tmp.gap = .06 if seated(tgt) else .2; a_walk_to(ch, u / .35, sc, tmp, t); return
     if tgt: face_to(ch, tgt.x)
     pull = max(0, math.sin((u - .35) * 6 * math.pi)) * (1 - seg(u, .85, 1.))
-    ch.p = pose(sh_f=1.25 - .15 * pull, el_f=.25 + .3 * pull, lean=-.1 * pull, head=-.35, sh_b=.1)
+    if ch.hold.get("f") and ch.hold["f"].kind == "book": ch.hold["b"] = ch.hold.pop("f")      # الكتاب في اليد الأخرى عند الصدر
+    hb_ = ch.hold.get("b") is not None
+    ch.p = pose(sh_f=1.25 - .15 * pull, el_f=.25 + .3 * pull, lean=-.1 * pull, head=-.35, sh_b=.8 if hb_ else .1, el_b=1.65 if hb_ else 0.)
     if tgt: tgt.p = arms(tgt.p, lean=tgt.p.get("lean", 0) + .02 * pull)
 
 def a_let_down(ch, u, sc, b, t):
@@ -267,8 +269,8 @@ def a_let_down(ch, u, sc, b, t):
         ch.p = arms(w, lean=.22, head=.6, sh_f=.02, sh_b=-.02, el_f=.05)
     else:
         ch.p = arms(ch.p, lean=.2 * k, head=.6 * k, sh_f=.02, el_f=.05 * k, sh_b=-.02)
-    hp = ch.hold.get("f")
-    if hp: hp.tilt = .9 * k
+    if ch.hold.get("f") and ch.hold["f"].kind == "book":       # الكتاب يبقى مضموم للصدر، ما يتدلاش
+        ch.p.update(sh_f=.8, el_f=1.7)
 
 def a_sit_alone(ch, u, sc, b, t):
     """يقعد وحده ويضم ركبتيه، رأسه نازل: حزن ووحدة."""
