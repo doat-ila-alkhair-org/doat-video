@@ -118,7 +118,7 @@ for s in res["sentences"]:
     seen.update(ids)
 while chosen and sum(len(c["words"]) for c in chosen) > C["maxWords"] + 15: chosen.pop(-2 if len(chosen) > 2 else -1)
 if len(chosen) < 2: sys.exit("الاختيار فشل: أقل من جملتين صالحتين")
-json.dump({"provider": who, "title": res.get("title") or L["title"], "sentences": chosen, "log": LOG[-8:]},
+json.dump({"provider": who, "title": res.get("title") or L["title"], "sentences": chosen, "log": LOG[-30:]},
           open(os.path.join(work, "choice.json"), "w"), ensure_ascii=False, indent=1)
 print("الاختيار:", who, "—", len(chosen), "جمل:")
 for c in chosen: print(" ", c["role"], "|", " ".join(c["words"]), "→", c["metaphor"])

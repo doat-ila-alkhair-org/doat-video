@@ -36,11 +36,14 @@ def _gemini_text(system, user):
                             {"systemInstruction": {"parts": [{"text": system}]},
                              "contents": [{"role": "user", "parts": [{"text": user}]}],
                              "generationConfig": {"temperature": .7, "responseMimeType": "application/json"}},
-                            {"x-goog-api-key": key})
+                            {"x-goog-api-key": key}, timeout=420)
             d = json.loads(body)
-            return "".join(p.get("text", "") for p in d["candidates"][0]["content"]["parts"]), f"gemini:{model}"
+            cand = d["candidates"][0]
+            text = "".join(p.get("text", "") for p in cand.get("content", {}).get("parts", []) if not p.get("thought"))
+            if not text.strip(): raise RuntimeError(f"رد فارغ: {cand.get('finishReason')} {str(d.get('promptFeedback', ''))[:120]}")
+            return text, f"gemini:{model}"
         except Exception as e:
-            LOG.append(f"gemini {model}: {type(e).__name__} {str(e)[:120]}")
+            LOG.append(f"gemini {model}: {type(e).__name__} {str(e)[:300]}"); print("Gemini:", LOG[-1][:300], flush=True)
     raise RuntimeError("Gemini لم يرد")
 
 
@@ -87,7 +90,8 @@ def ask_json(system, user, tries=2):
                 text, who = fn(system, user)
                 return _json_from(text), who
             except Exception as e:
-                LOG.append(f"{fn.__name__}#{k}: {type(e).__name__} {str(e)[:160]}")
+                LOG.append(f"{fn.__name__}#{k}: {type(e).__name__} {str(e)[:300]}")
+                print("المزوّد:", LOG[-1][:300], flush=True)
                 if "لا " in str(e)[:4]: break
                 time.sleep(50 if "FREE_LIMIT" in str(e) else 3)
     return None, None
