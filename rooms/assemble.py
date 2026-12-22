@@ -43,41 +43,127 @@ def blurp(color, sigma, alpha):
 CLEAN = lambda x: digits(re.sub(r"[.…«»\"!:;()\[\]a-zA-Z]", "", x.replace("?", "؟").replace(",", "،")).strip() or x)
 
 
-# ═════════ المشاهد والزمن ═════════
+# ═════════ المشاهد والزمن: لقطات لكل جملة، وحركة عمق (طبقات) من خريطة العمق ═════════
+import cv2
 S = st["sentences"]; N = len(S); END = st["durationMs"]
-IMGS = []
-for i in range(N):
-    m = SC[i] if i < len(SC) else None
-    IMGS.append(skia.Image.open(m["file"]) if m and os.path.exists(m["file"]) else None)
-TR = 520                                    # مدة الانتقال
+TR = 520                                    # انتقال بين الجمل
 bounds = [0] + [(S[i]["endMs"] + S[i + 1]["startMs"]) / 2 for i in range(N - 1)] + [END]
-OUTRO = 1300                                # الخاتمة: النقطة واسم المنصة
+OUTRO = 1300
+SHOTS_META = {(m["i"], m["j"]): m for m in json.load(open(os.path.join(work, "scenes.json"))).get("shots", []) if m}
+M = 1.16                                    # هامش للحركة
+class Shot:
+    def __init__(self, i, j, sh, t0, t1):
+        self.i, self.j, self.t0, self.t1 = i, j, t0, t1
+        self.cam = sh.get("camera") or "push_in"; self.fx = sh.get("effect") or "none"
+        m = SHOTS_META.get((i, j)); self.img = None
+        if m and os.path.exists(m["file"]):
+            im = cv2.imread(m["file"]); dp = cv2.imread(m.get("depth", ""), cv2.IMREAD_GRAYSCALE) if m.get("depth") else None
+            k = max(W * M / im.shape[1], H * M / im.shape[0]); sw, sh_ = int(im.shape[1] * k), int(im.shape[0] * k)
+            self.img = cv2.cvtColor(cv2.resize(im, (sw, sh_), interpolation=cv2.INTER_CUBIC), cv2.COLOR_BGR2BGRA)
+            d = cv2.resize(dp, (sw, sh_)) if dp is not None else np.tile(np.linspace(0, 255, sh_, dtype=np.uint8)[:, None], (1, sw))
+            self.depth = d.astype(np.float32) / 255.
+            g = cv2.GaussianBlur(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY), (0, 0), 25)
+            yy, xx = np.unravel_index(int(np.argmax(g)), g.shape)    # أسطع نقطة (للهب)
+            self.hot = (xx * k, yy * k)
+        rnd = random.Random(i * 13 + j); self.dir = rnd.choice([-1, 1])
+SH = []
+for i, s in enumerate(S):
+    shots = s.get("shots") or [{"camera": s.get("motion"), "effect": "none", "startMs": s["startMs"]}]
+    starts = [bounds[i]] + [x["startMs"] for x in shots[1:]] + [bounds[i + 1]]
+    SH.append([Shot(i, j, sh, starts[j], starts[j + 1]) for j, sh in enumerate(shots)])
 
-def cam_of(i):
-    role = S[i]["role"]; m = STY["camera"].get(role) or S[i].get("motion") or "drift"
-    return m if m != "drift" or not S[i].get("motion") else S[i]["motion"]
+YY, XX = np.mgrid[0:H, 0:W].astype(np.float32)
+def warp(sh, u):
+    """إطار اللقطة عند التقدم u: تقريب/تحريك + اختلاف المنظر حسب العمق (القريب يتحرك أكثر)."""
+    Hs, Ws = sh.img.shape[:2]; e = inout(u)
+    z, px, py, par = 1.0, 0., 0., 0.
+    if sh.cam == "push_in": z = lerp(1.0, 1.10, e); par = lerp(-1, 1, e)
+    elif sh.cam == "pull_out": z = lerp(1.10, 1.0, e); par = lerp(1, -1, e)
+    elif sh.cam == "pan": px = lerp(-1, 1, e) * sh.dir * W * (M - 1) * .42; par = lerp(-1, 1, e) * sh.dir
+    elif sh.cam == "rise": py = lerp(1, -1, e) * H * (M - 1) * .42; par = lerp(-1, 1, e)
+    cx, cy = Ws / 2 + px, Hs / 2 + py
+    mx = cx + (XX - W / 2) / z; my = cy + (YY - H / 2) / z
+    d = cv2.remap(sh.depth, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    dolly = 1 + .05 * (d - .5) * (z - 1) * 10                     # القريب يكبر أسرع
+    mx = cx + (XX - W / 2) / (z * dolly) - d * par * 34 * (1 if sh.cam != "rise" else 0)
+    my = cy + (YY - H / 2) / (z * dolly) - d * par * 26 * (1 if sh.cam == "rise" else .35)
+    out = cv2.remap(sh.img, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+    return out, (z, cx, cy)
 
-def draw_scene(c, i, u, alpha=1.):
-    """u: تقدم المشهد 0..1"""
-    img = IMGS[i]
-    mv = cam_of(i); rnd = random.Random(i * 7 + 3)
-    if img is None:
-        c.drawPaint(paint(EMER)); return
-    iw, ih = img.width(), img.height()
-    base = max(W / iw, H / ih)
-    zs, ze, dx, dy = 1.06, 1.16, 0, 0
-    if mv == "pull_out": zs, ze = 1.2, 1.06
-    elif mv == "pan": zs = ze = 1.14; dx = (1 if i % 2 else -1) * 60
-    elif mv == "rise": zs, ze = 1.12, 1.16; dy = 70
-    elif mv == "punch_in": zs, ze = 1.0, 1.18
-    elif mv == "drift": zs, ze = 1.08, 1.14; dx = rnd.choice([-1, 1]) * 30; dy = 20
-    if mv == "punch_in": z = lerp(zs, ze, .65 * ease(u * 4) + .35 * u)
-    else: z = lerp(zs, ze, inout(u))
-    sc = base * z
-    ox = (W - iw * sc) / 2 + lerp(-dx, dx, inout(u)); oy = (H - ih * sc) / 2 + lerp(dy, -dy, inout(u))
-    p = skia.Paint(AntiAlias=True); p.setAlphaf(alpha)
-    c.save(); c.translate(ox, oy); c.scale(sc, sc)
-    c.drawImage(img, 0, 0, skia.SamplingOptions(skia.FilterMode.kLinear, skia.MipmapMode.kLinear), p); c.restore()
+def to_skia(arr): return skia.Image.fromarray(np.ascontiguousarray(arr), colorType=skia.kBGRA_8888_ColorType)
+
+def shot_at(i, ms):
+    for sh in SH[i]:
+        if ms < sh.t1: return sh
+    return SH[i][-1]
+
+def draw_shot(c, sh, ms, alpha=1.):
+    if sh.img is None: c.drawPaint(paint(EMER, alpha)); return
+    u = (ms - sh.t0) / max(1, sh.t1 - sh.t0)
+    arr, cam = warp(sh, cl(u))
+    p = skia.Paint(); p.setAlphaf(alpha); c.drawImage(to_skia(arr), 0, 0, skia.SamplingOptions(), p)
+    effect(c, sh, ms, cam, alpha)
+
+def draw_scene(c, i, ms, alpha=1.):
+    """الجملة i عند الزمن ms: اللقطة الحالية، ومزج قصير (300ms) مع اللقطة السابقة داخل الجملة."""
+    ms = max(bounds[i], min(bounds[i + 1] - 1, ms))
+    sh = shot_at(i, ms); draw_shot(c, sh, ms, alpha)
+    if sh.j > 0 and ms - sh.t0 < 300:
+        prev = SH[i][sh.j - 1]
+        k = (ms - sh.t0) / 300.
+        c.saveLayerAlpha(None, int(255 * (1 - ease(k)) * alpha)); draw_shot(c, prev, ms); c.restore()
+
+
+# ═════════ مؤثرات مرسومة بالكود تقوّي المعنى ═════════
+_r = np.random.default_rng(3); _y, _x = np.mgrid[0:H // 2, 0:W // 2].astype(np.float32)
+FOG = sum(_r.random() * np.sin(2 * math.pi * k * _x / (W // 2) + _r.random() * 6.28) * np.sin(math.pi * (k % 3 + 1) * _y / (H // 2) + _r.random() * 6.28)
+          for k in range(1, 6))                         # دوري أفقيًا: بلا خط عند التكرار
+FOG = (FOG - FOG.min()) / (FOG.max() - FOG.min()) * np.clip(np.sin(np.linspace(0, math.pi, H // 2, dtype=np.float32)), 0, 1)[:, None] ** 1.5
+FOGI = to_skia(cv2.merge([np.full_like(FOG, 235), np.full_like(FOG, 240), np.full_like(FOG, 245), np.clip(FOG * 255, 0, 255)]).astype(np.uint8))
+def effect(c, sh, ms, cam, a=1.):
+    fx = sh.fx; t = ms / 1000.; rnd = random.Random(sh.i * 31 + sh.j)
+    if fx == "drops":
+        for k in range(46):
+            x0 = rnd.random() * W; sp = 700 + rnd.random() * 700; L = 26 + rnd.random() * 46; ph = rnd.random()
+            y = ((t * sp + ph * H * 1.3) % (H * 1.3)) - H * .15; x = x0 + math.sin(t + k) * 4
+            pa = paint(0xFFE8F4FF, (.35 + .35 * rnd.random()) * a, Style=skia.Paint.kStroke_Style, StrokeWidth=2.6 + rnd.random() * 1.8)
+            c.drawLine(x, y, x - 3, y - L, pa); c.drawCircle(x, y, 2.6, paint(0xFFFFFFFF, .5 * a))
+    elif fx == "flame" and sh.img is not None:
+        z, cx, cy = cam; hx = (sh.hot[0] - cx) * z + W / 2; hy = (sh.hot[1] - cy) * z + H / 2
+        fl = .75 + .25 * math.sin(t * 13) * math.sin(t * 7.3 + 1) + .08 * math.sin(t * 31)
+        c.drawCircle(hx, hy, 260 * fl, blurp(0xFFFFB347, 120, .35 * a)); c.drawCircle(hx, hy, 90 * fl, blurp(0xFFFFE6A0, 40, .55 * a))
+        f = skia.Path(); h_ = 70 * fl; w_ = 24
+        f.moveTo(hx, hy - h_); f.cubicTo(hx + w_, hy - h_ * .45, hx + w_ * .9, hy, hx, hy + 8)
+        f.cubicTo(hx - w_ * .9, hy, hx - w_, hy - h_ * .45, hx, hy - h_)
+        c.drawPath(f, blurp(0xFFFFF2C0, 6, .85 * a))
+    elif fx == "rays":
+        c.save(); c.translate(W * (.5 + .2 * sh.dir), -120); c.rotate(math.sin(t * .4) * 4)
+        for k in range(7):
+            ang = -30 + k * 10 + rnd.random() * 4; c.save(); c.rotate(ang)
+            sh_ = skia.GradientShader.MakeLinear([(0, 0), (0, H * 1.2)], [0x66FFE7A8, 0x00FFE7A8])
+            pa = skia.Paint(Shader=sh_, AntiAlias=True); pa.setAlphaf((.35 + .25 * math.sin(t * 1.3 + k)) * a)
+            pa.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, 18)); c.drawRect(skia.Rect(-28, 0, 28, H * 1.2), pa); c.restore()
+        c.restore()
+    elif fx == "mist":
+        for k, (spd, al) in enumerate(((22, .32), (-14, .22))):
+            x = (t * spd) % W; p = skia.Paint(); p.setAlphaf(al * a)
+            for dx in (-W, 0, W):
+                c.drawImageRect(FOGI, skia.Rect(x + dx, H * (.35 + .2 * k), x + dx + W, H * (.95 + .2 * k)), skia.SamplingOptions(skia.FilterMode.kLinear), p)
+    elif fx == "stars":
+        for k in range(90):
+            x = rnd.random() * W; y = rnd.random() * H * .55; tw = .5 + .5 * math.sin(t * (1 + rnd.random() * 3) + k)
+            c.drawCircle(x, y, 1.2 + 2 * rnd.random(), paint(0xFFFFF6DC, tw * .8 * a))
+    elif fx == "embers":
+        for k in range(55):
+            x0 = rnd.random() * W; sp = 90 + rnd.random() * 160; ph = rnd.random()
+            y = H - ((t * sp + ph * H) % H); x = x0 + math.sin(t * 1.7 + k) * 24
+            c.drawCircle(x, y, 3.2, blurp(0xFFFF9A3C, 3, (.4 + .5 * rnd.random()) * a))
+    elif fx == "ripples":
+        cx, cy = W / 2, H * .66
+        for k in range(4):
+            r = ((t * 120 + k * 140) % 560)
+            c.drawOval(skia.Rect(cx - r, cy - r * .28, cx + r, cy + r * .28),
+                       paint(0xFFFFF2D0, (1 - r / 560) * .45 * a, Style=skia.Paint.kStroke_Style, StrokeWidth=2.5))
 
 
 # طبقة أمامية: غبار ذهبي يتحرك بسرعات مختلفة (عمق)
@@ -108,22 +194,22 @@ def transition(c, i, k, ms):
     if kind == "dot_iris":
         cx, cy = W / 2, H * .44
         if k < .5:   # النقطة تولد وتكبر فوق المشهد الحالي
-            draw_scene(c, i, 1.)
+            draw_scene(c, i, ms)
             r = lerp(6, 46, ease(k * 2))
             c.drawCircle(cx, cy, r * 3, blurp(GOLD_L, r, .55)); c.drawCircle(cx, cy, r, paint(GOLD))
         else:        # تفتح كعدسة على المشهد التالي
-            draw_scene(c, i, 1.)
+            draw_scene(c, i, ms)
             r = lerp(46, math.hypot(W, H), ease((k - .5) * 2) ** 1.4)
             c.save(); p = skia.Path(); p.addCircle(cx, cy, r); c.clipPath(p, doAntiAlias=True)
-            draw_scene(c, i + 1, 0.); c.restore()
+            draw_scene(c, i + 1, ms); c.restore()
             c.drawCircle(cx, cy, r, paint(GOLD, 1 - ease((k - .5) * 2), Style=skia.Paint.kStroke_Style, StrokeWidth=10))
     elif kind == "page_slide":
-        e = inout(k); draw_scene(c, i, 1.)
+        e = inout(k); draw_scene(c, i, ms)
         c.save(); c.translate(-W * (1 - e), 0)
         c.drawRect(skia.Rect(W - 30, 0, W + 30, H), blurp(0xFF000000, 25, .5 * (1 - e)))
-        c.clipRect(skia.Rect(0, 0, W, H)); draw_scene(c, i + 1, 0.); c.restore()
+        c.clipRect(skia.Rect(0, 0, W, H)); draw_scene(c, i + 1, ms); c.restore()
     else:            # light_sweep
-        draw_scene(c, i if k < .5 else i + 1, 1. if k < .5 else 0.)
+        draw_scene(c, i if k < .5 else i + 1, ms)
         x = lerp(-W * .6, W * 1.6, inout(k)); a = 1 - abs(k - .5) * 2
         sh = skia.GradientShader.MakeLinear([(x - 380, 0), (x + 380, H * .3)], [0x00FFFFFF, 0xFFFFF3D0, 0x00FFFFFF])
         p = skia.Paint(Shader=sh); p.setAlphaf(.85 * a); c.drawPaint(p)
@@ -196,7 +282,7 @@ def intro(c, ms):
 
 def outro(c, ms):
     k = (ms - (END - OUTRO)) / OUTRO
-    draw_scene(c, N - 1, 1.); c.drawPaint(paint(0xFF021C16, .82 * ease(k * 1.6)))
+    draw_scene(c, N - 1, ms); c.drawPaint(paint(0xFF021C16, .82 * ease(k * 1.6)))
     cx, cy = W / 2, H * .42; r = lerp(10, 54, ease(k * 2))
     c.drawCircle(cx, cy, r * 3, blurp(GOLD_L, r, .55 * ease(k * 2))); c.drawCircle(cx, cy, r, paint(GOLD, ease(k * 2)))
     b, wd = FONTS["amiri"].blob("دُعاة إلى الخير", 96); c.drawTextBlob(b, W / 2 - wd / 2, cy + 190, paint(CREAM, ease(k * 2 - .3)))
@@ -215,10 +301,10 @@ def frame(c, ms):
         transition(c, i - 1, (ms - (lo - TR / 2)) / TR, ms)
     else:
         if i == 0 and ms < 300 + 420:            # العدسة تفتح على المشهد الأول
-            k = (ms - 300) / 420; draw_scene(c, 0, 0.)
+            k = (ms - 300) / 420; draw_scene(c, 0, ms)
             c.drawPaint(paint(0xFF021C16, 1 - ease(k)))
         else:
-            draw_scene(c, i, (ms - lo) / max(1, hi - lo))
+            draw_scene(c, i, ms)
     frame_arch(c)
     c.drawPaint(SHADE); c.drawPaint(VIGN); particles(c, ms)
     j = i
@@ -231,10 +317,12 @@ def render_at(ms):
     c = surf.getCanvas(); c.clear(0xFF000000); frame(c, ms); return surf.makeImageSnapshot()
 
 if STILLS:
-    for i, s in enumerate(S[:3]):
-        words = s["words"]; mid = words[min(len(words) - 1, len(words) // 2)]["t"] + 60
-        render_at(mid).save(os.path.join(OUT, f"still_{i}.jpg"), skia.kJPEG, 90)
-    print("صور المعاينة:", min(3, N)); sys.exit(0)
+    n = 0
+    for i in range(N):
+        for sh in SH[i]:
+            mid = (max(sh.t0, S[i]["startMs"]) + min(sh.t1, S[i]["endMs"])) / 2
+            render_at(mid).save(os.path.join(OUT, f"still_{i}_{sh.j}.jpg"), skia.kJPEG, 90); n += 1
+    print("صور المعاينة:", n); sys.exit(0)
 
 
 # ═════════ الصوت: الشيخ + مؤثرات خفيفة ═════════

@@ -49,7 +49,7 @@ for n, c in enumerate(CH["sentences"]):
     x = read_wav(win)[int(st * SR / 1000): int(en * SR / 1000)]
     f = int(.012 * SR); x[:f] *= np.linspace(0, 1, f); x[-f:] *= np.linspace(1, 0, f)
     words = [{"w": y["w"], "t": max(0, y["t"] - st), "e": max(0, y["e"] - st)} for y in span]
-    out.append({**{k: c[k] for k in ("role", "meaning", "metaphor", "prompt", "motion", "sfx")},
+    out.append({**{k: c[k] for k in ("role", "meaning", "metaphor", "prompt", "motion", "sfx")}, "shots": c.get("shots", []),
                 "audio": x, "words": words, "match": round(heard / max(1, len(span)), 3),
                 "absMs": [s0, s1], "noPeople": bool(PROPHET.search(" ".join(norm(y["w"]) for y in span)))})
     print(f"  {c['role']:5} {round((en - st) / 1000, 1)}ث سُمع {heard}/{len(span)}")
@@ -68,8 +68,14 @@ LEAD = 300
 pieces = [np.zeros(int(LEAD * SR / 1000), np.float32)]; t = LEAD; sents = []
 for i, s in enumerate(out):
     d = len(s["audio"]) / SR * 1000
-    sents.append({k: v for k, v in s.items() if k != "audio"} | {"startMs": round(t), "endMs": round(t + d),
-                  "words": [{"w": w["w"], "t": round(t + w["t"]), "e": round(t + w["e"])} for w in s["words"]]})
+    gw = [{"w": w["w"], "t": round(t + w["t"]), "e": round(t + w["e"])} for w in s["words"]]
+    shots = []
+    for sh in s["shots"] or [{"at": 0, "subject": s["prompt"], "mustShow": "", "effect": "none", "camera": s["motion"]}]:
+        k = min(max(0, sh["at"]), len(gw) - 1)
+        st_ = round(t) if not shots else gw[k]["t"] - 120
+        if shots and st_ - shots[-1]["startMs"] < 1400: continue        # لقطة قصيرة جدًا: تُدمج
+        shots.append(sh | {"startMs": st_})
+    sents.append({k: v for k, v in s.items() if k not in ("audio", "shots")} | {"startMs": round(t), "endMs": round(t + d), "words": gw, "shots": shots})
     pieces.append(s["audio"]); t += d
     if i < len(out) - 1: pieces.append(np.zeros(int(gap * SR / 1000), np.float32)); t += gap
 pieces.append(np.zeros(int(1.0 * SR), np.float32)); t += 1000

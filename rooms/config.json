@@ -22,14 +22,31 @@
   "height": 1344,
   "local_model": "stabilityai/sd-turbo",
   "local_steps": 3,
-  "_note": "Gemini بلا حصة مجانية للصور (429): آخر الترتيب"
+  "_note": "Gemini بلا حصة مجانية للصور (429): آخر الترتيب",
+  "candidates": 3,
+  "rounds": 2,
+  "good": 6.5,
+  "depth_model": "depth-anything/Depth-Anything-V2-Small-hf",
+  "judge": [
+   "gemini-vision",
+   "clip"
+  ]
  },
  "asr": {
   "engine": "faster-whisper",
   "model": "medium"
  },
  "motion": {
-  "engine": "kenburns-parallax"
+  "engine": "depth-parallax",
+  "effects": [
+   "drops",
+   "flame",
+   "rays",
+   "mist",
+   "stars",
+   "embers",
+   "ripples"
+  ]
  },
  "video": {
   "fps": 30,

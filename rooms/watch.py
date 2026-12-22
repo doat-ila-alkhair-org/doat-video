@@ -7,8 +7,10 @@ from llm import CFG
 
 OPEN = {"apache-2.0", "mit", "openrail", "openrail++", "creativeml-openrail-m", "bsd-3-clause", "cc-by-4.0", "flux-1-dev-non-commercial-license"}
 ROOMS = {
-    "المشاهد (صور من نص)": {"tag": "text-to-image", "used": CFG["image"].get("hf_model", "")},
+    "المشاهد (صور من نص)": {"tag": "text-to-image", "used": f'{CFG["image"].get("local_model", "")} داخل GitHub، و{CFG["image"].get("hf_model", "")}'},
     "الحركة (صورة إلى فيديو)": {"tag": "image-to-video", "used": CFG["motion"]["engine"]},
+    "العمق (للحركة بالطبقات)": {"tag": "depth-estimation", "used": CFG["image"].get("depth_model", "")},
+    "الحَكَم (صورة ونص)": {"tag": "zero-shot-image-classification", "used": "Gemini + CLIP"},
     "توقيت الكلمات (كلام إلى نص عربي)": {"tag": "automatic-speech-recognition", "lang": "ar", "used": "faster-whisper " + CFG["asr"]["model"]},
     "الاختيار (نماذج لغة صغيرة)": {"tag": "text-generation", "lang": "ar", "used": CFG["text"].get("gemini_model", "")},
     "المؤثرات الصوتية (نص إلى صوت)": {"tag": "text-to-audio", "used": "مرسومة بالكود"},

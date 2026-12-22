@@ -45,14 +45,19 @@ for i, s in enumerate(st["sentences"]):
     if edge > .6: warns.append(f"الجملة {i + 1}: قد تكون كلمة مقطوعة في الطرف")
 
 # المشاهد
-drawn = [m["i"] for m in sc["scenes"] if m and m["provider"] == "drawn"]
-if drawn: warns.append(f"مشاهد رُسمت بالبديل (لا صورة من النموذج): {[d + 1 for d in drawn]}")
-if len(drawn) == len(sc["scenes"]): fails.append("كل المشاهد بديلة: نموذج الصور لم يعمل")
+shots = [m for m in sc.get("shots", sc["scenes"]) if m]
+drawn = [f"{m['i'] + 1}.{m.get('j', 0) + 1}" for m in shots if m["provider"] == "drawn"]
+if drawn: warns.append(f"لقطات رُسمت بالبديل (لا صورة من النموذج): {drawn}")
+if shots and len(drawn) == len(shots): fails.append("كل اللقطات بديلة: نموذج الصور لم يعمل")
+weak = [f"{m['i'] + 1}.{m.get('j', 0) + 1}" for m in shots if m["provider"] != "drawn" and m.get("score", 10) < 5]
+if weak: warns.append(f"لقطات بعيدة عن معناها حسب الحَكَم: {weak}")
+if shots and len(weak) > len(shots) / 2: fails.append("أغلب اللقطات لا تعبّر عن كلام الشيخ")
 mets = [s["metaphor"] for s in st["sentences"]]
 if len(set(mets)) < len(mets): warns.append("استعارة مكررة")
 
 res = {"ok": not fails, "fails": fails, "warns": warns, "sizeMB": round(size / 1048576, 2), "seconds": round(dur, 1),
-       "style": st["style"], "provider": st.get("provider"), "images": [m["provider"] if m else None for m in sc["scenes"]], "sentences": per}
+       "style": st["style"], "provider": st.get("provider"), "images": [m["provider"] for m in shots], "shots": [{k: m.get(k) for k in ("i", "j", "provider", "score", "subject")} for m in shots],
+       "sentences": per}
 json.dump(res, open(os.path.join(out, "review.json"), "w"), ensure_ascii=False, indent=1)
 print("المراجعة:", "سليم" if res["ok"] else "؛ ".join(fails), ("| تنبيهات: " + "؛ ".join(warns)) if warns else "")
 sys.exit(0 if res["ok"] else 1)

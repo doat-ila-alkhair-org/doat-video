@@ -40,22 +40,28 @@ if not pool_ids:
 pool = [segs[i] for i in sorted(pool_ids)]
 listing = "\n".join(f"[{s['i']}] {s['text']}" for s in pool)
 
+EFFECTS = ["drops", "flame", "rays", "mist", "stars", "embers", "ripples", "none"]
 SYSTEM = """أنت مخرج فيديو دعوي قصير (عمودي، أقل من دقيقة) يبني الفيديو من كلام الشيخ الحقيقي فقط.
 المطلوب: اختر من التفريغ المرقّم أقوى الجمل (أوضحها معنى وأكثرها تأثيرًا، كاملة المعنى وحدها)، ورتّبها: خطاف يشد (hook)، ثم القصة/الفكرة (story)، ثم خاتمة تترك أثرًا (close).
-لكل جملة: استعارة بصرية خيالية مأخوذة من معنى تلك الجملة بالذات (لا مشهد عام يصلح لكل جملة، ولا تكرار لنفس الاستعارة).
+لكل جملة: استعارة بصرية خيالية من معنى تلك الجملة بالذات (لا مشهد عام، ولا تكرار).
+ثم قسّم كل جملة إلى لقطات (shots) تتبع عباراتها: لقطة لكل عبارة (2 إلى 4 لقطات للجملة، كل لقطة بين 4 و10 كلمات)، فتتغير الصورة مع كلام الشيخ.
+اللقطة تُرسم بنموذج صور صغير، فاكتب لها:
+- subject: بالإنجليزية، 8 إلى 18 كلمة، موضوع واحد ملموس بسيط في الوسط وخلفية بسيطة (مثل: "a single lit brass oil lamp with a bright flame, dark background"). لا قوائم أشياء، لا مشاهد مزدحمة، لا تجريد.
+- must_show: بالإنجليزية، ما يجب أن يُرى بوضوح ليُفهم المعنى (للمراجعة الآلية).
+- effect: مؤثر متحرك يُرسم فوق الصورة بالكود ويقوّي المعنى: drops (قطرات/دموع/مطر)، flame (لهب وتوهج)، rays (أشعة ضوء)، mist (ضباب)، stars (نجوم)، embers (شرر صاعد)، ripples (تموج ماء)، none.
+- camera: push_in أو pull_out أو pan أو rise.
 قواعد ثابتة لا تُكسر:
 - انسخ الجملة حرفيًا من التفريغ كما هي (quote)، كلمات متتالية من المقاطع seg_from إلى seg_to. لا تؤلف ولا تصحح ولا تضف.
-- لا بشر في الصور أبدًا: لا وجوه ولا أيدٍ ولا أجساد ولا ظلال أشخاص ولا شخصيات. ممنوع تصوير النبي ﷺ أو الصحابة أو الأنبياء أو الملائكة بأي شكل. استعمل الأشياء والطبيعة والضوء والعمارة والرموز.
-- لا كتابة ولا حروف داخل الصور، ولا رموز دينية لأديان أخرى، ولا موسيقى.
-- الصورة تصف مشهدًا واحدًا واضحًا قابلًا للرسم، سينمائي، إضاءة ذهبية دافئة أو زمردية، بأسلوب لوحة رقمية ثلاثية الأبعاد ناعمة.
+- لا بشر في الصور أبدًا: لا وجوه ولا أيدٍ ولا أجساد ولا ظلال أشخاص. ممنوع تصوير النبي ﷺ أو الصحابة أو الأنبياء أو الملائكة بأي شكل. أشياء وطبيعة وضوء وعمارة ورموز فقط.
+- لا كتابة ولا حروف داخل الصور، ولا رموز لأديان أخرى، ولا موسيقى.
 أعد JSON فقط."""
 
 USER = f"""الدرس: {L['title']}
 اختر من {C['sentences'][0]} إلى {C['sentences'][1]} جمل، كل جملة بين {C['wordsPerSentence'][0]} و{C['wordsPerSentence'][1]} كلمة، ومجموع الكلمات لا يتجاوز {C['maxWords']}.
 الصيغة:
 {{"title": "عنوان قصير من كلام الشيخ", "sentences": [{{"seg_from": 0, "seg_to": 0, "quote": "...", "role": "hook|story|close",
-"meaning": "معنى الجملة في سطر", "metaphor_ar": "الاستعارة بالعربية في سطر", "image_prompt": "English, one concrete cinematic scene of objects/nature/light, no people",
-"motion": "push_in|pull_out|pan|rise|drift", "sfx": "wind|water|whoosh|chime|heartbeat|fire|rain|none"}}]}}
+"meaning": "معنى الجملة في سطر", "metaphor_ar": "الاستعارة بالعربية في سطر", "sfx": "wind|water|whoosh|chime|heartbeat|fire|rain|none",
+"shots": [{{"phrase": "أول كلمات العبارة كما في الجملة", "subject": "...", "must_show": "...", "effect": "drops", "camera": "push_in"}}]}}]}}
 
 التفريغ:
 {listing}"""
@@ -82,8 +88,9 @@ def fallback():
             ws = sg["text"].split()[:24]
             if len(ws) < C["wordsPerSentence"][0] or len(out) >= 4: continue
             out.append({"seg_from": sg["i"], "seg_to": sg["i"], "quote": " ".join(ws), "role": "story", "meaning": b["text"][:80],
-                        "metaphor_ar": "نور يشق الظلمة", "image_prompt": "a single warm golden light rising over a calm emerald valley at dawn, soft mist",
-                        "motion": "drift", "sfx": "wind"})
+                        "metaphor_ar": "نور يشق الظلمة", "sfx": "wind",
+                        "shots": [{"phrase": ws[0], "subject": "a single warm golden sunrise over a calm emerald valley, soft mist",
+                                   "must_show": "golden sunrise over a valley", "effect": "rays", "camera": "push_in"}]})
     if out: out[0]["role"] = "hook"; out[-1]["role"] = "close"
     return {"title": L["title"], "sentences": out}
 
@@ -111,10 +118,29 @@ for s in res["sentences"]:
     ws, score = loc
     n = len(ws)
     if not C["wordsPerSentence"][0] <= n <= C["wordsPerSentence"][1] + 6: continue
-    prompt = re.sub(r"\s+", " ", str(s.get("image_prompt", ""))).strip()[:600]
+    shots = []
+    for sh in (s.get("shots") or [])[:4]:
+        subj = re.sub(r"\s+", " ", str(sh.get("subject", ""))).strip()[:220]
+        if not subj: continue
+        # بداية اللقطة: أول كلمة من العبارة داخل الجملة
+        ph = [norm(x) for x in str(sh.get("phrase", "")).split() if norm(x)][:3]
+        W_ = [norm(x) for x in ws]; at = 0
+        if ph:
+            best = 0
+            for k in range(len(W_)):
+                sc_ = sum(sim(a_, b_) for a_, b_ in zip(ph, W_[k:k + len(ph)])) / len(ph)
+                if sc_ > best: best, at = sc_, k
+        eff = sh.get("effect") if sh.get("effect") in EFFECTS else "none"
+        shots.append({"at": at, "subject": subj, "mustShow": str(sh.get("must_show", subj))[:200], "effect": eff,
+                      "camera": sh.get("camera") if sh.get("camera") in ("push_in", "pull_out", "pan", "rise") else "push_in"})
+    shots = sorted({x["at"]: x for x in shots}.values(), key=lambda x: x["at"])
+    if not shots: shots = [{"at": 0, "subject": str(s.get("image_prompt", s.get("metaphor_ar", "")))[:200] or "golden light over an emerald valley",
+                            "mustShow": "", "effect": "rays", "camera": "push_in"}]
+    shots[0]["at"] = 0
+    prompt = shots[0]["subject"]
     chosen.append({"segIds": ids, "words": ws, "match": round(score, 3), "role": s.get("role", "story"),
                    "meaning": s.get("meaning", ""), "metaphor": s.get("metaphor_ar", ""), "prompt": prompt,
-                   "motion": s.get("motion", "drift"), "sfx": s.get("sfx", "none")})
+                   "motion": shots[0]["camera"], "sfx": s.get("sfx", "none"), "shots": shots})
     seen.update(ids)
 while chosen and sum(len(c["words"]) for c in chosen) > C["maxWords"] + 15: chosen.pop(-2 if len(chosen) > 2 else -1)
 if len(chosen) < 2: sys.exit("الاختيار فشل: أقل من جملتين صالحتين")

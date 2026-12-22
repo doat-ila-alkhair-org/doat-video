@@ -15,7 +15,7 @@ concurrency:
 jobs:
   sample:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 70
     env:
       GITHUB_TOKEN: ${{ github.token }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -36,7 +36,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
-          key: whisper-medium-v1
+          key: hf-models-v2
       - name: DeepFilterNet (تنظيف خفيف)
         continue-on-error: true
         run: |
@@ -55,6 +55,7 @@ jobs:
           CID=$(python3 -c "import json;print(json.load(open('samples/run.json'))['contentId'])")
           IID=$(python3 -c "import json;print(json.load(open('samples/run.json')).get('itemId','auto'))")
           export DOAT_STYLE=$(python3 -c "import json;print(json.load(open('samples/run.json')).get('style',''))")
+          export PYTHONUNBUFFERED=1
           ./make_meaning.sh "$CID" "$IID" work out 2>&1 | tee out-log.txt
       - name: تشفير النتيجة ووضعها في meaning-out
         if: always()
