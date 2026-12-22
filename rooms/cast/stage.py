@@ -308,12 +308,12 @@ class Scene:
                 z = min(2.7, 1.55 / max(.6, ch.R["h"]) * (1.15 if sitting else 1.)) * (1 + .05 * prog); sy = 700
             else: fy, z, sy = GROUND, 2., 1255
         elif kind == "wide":
-            fx, fy, z, sy = W / 2 + (fx - W / 2) * .4, GROUND, 1.2 * (1 + .03 * prog), 1255
+            fx, fy, z, sy = W / 2 + (fx - W / 2) * .4, GROUND, 1.2 * (1 + .03 * prog), 1180
         else:
             if ids is not None and len(self.cast) <= 3:          # المتوسطة تبين كل من في المشهد
                 xs = [q.x for q in self.cast.values()]; xa, xb = min(xs), max(xs); fx = (xa + xb) / 2
             span = (xb - xa) + 420 * .7
-            z = max(1.55, min(2.1, W * .9 / span)) * (1 + .04 * prog); fy = GROUND; sy = 1255
+            z = max(1.55, min(2.1, W * .9 / span)) * (1 + .04 * prog); fy = GROUND; sy = 1170
         fx += 14 * math.sin(t * .35 + self.t0)            # انجراف خفيف حتى لا تتجمد الصورة
         fx = max(W / (2 * z) - 40, min(W - W / (2 * z) + 40, fx))
         return fx, fy, z, sy
@@ -340,7 +340,7 @@ class Scene:
         self.light(c, t)
 
     def floor_props(self, c):
-        for x, pr in self.floor: pr.draw(c, x, GROUND + 48, 300)     # على الأرض قدّام الشخص، أقرب للكاميرا: لا يختبئ تحت الركب
+        for x, pr in self.floor: pr.draw(c, x, GROUND + 18, 300)     # على الأرض قدّام الشخص، أقرب للكاميرا: لا يختبئ تحت الركب
 
     def front_layer(self, c, t):
         if self.place != "home": return
