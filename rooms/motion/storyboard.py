@@ -17,6 +17,7 @@ IDEAS_P = os.path.join(ROOT, "state", "ideas.json")
 IDEAS = json.load(open(IDEAS_P)) if os.path.exists(IDEAS_P) else []
 LESSONS = open(os.path.join(HERE, "LESSONS.md")).read()
 TRIES = int(os.environ.get("SB_TRIES", "4"))
+NO_DRAW = re.compile(PROPHET.pattern + r"|الملائكه|ملائكه|الانبياء|جبريل|الصحابي|صحابي")      # فوائد قائمة على من لا يُرسم: نتركها إن وُجد غيرها
 
 CHOOSE_SYS = """أنت مخرج فيديو دعوي قصير (30 إلى 45 ثانية) بأسلوب موشن سينمائي: فضاء من نور، أشخاص من نور بلا وجوه، قلب كل شخص جوهرة،
 خيوط نور تربط الناس، أشياء تجرّ الإنسان (هواتف، مال، ظلال)، دخول الكاميرا إلى القلب، بذرة نور تنبت شجرة، حلقة نور تحمي.
@@ -30,7 +31,7 @@ CHOOSE_SYS = """أنت مخرج فيديو دعوي قصير (30 إلى 45 ثا�
 if step == "choose":
     from passage import choose
     used = [i.get("benefitId") for i in IDEAS if i.get("contentId") == L["contentId"] and i.get("benefitId")]
-    choose(work, L, CHOOSE_SYS, avoid=used, prefer_not=PROPHET)
+    choose(work, L, CHOOSE_SYS, avoid=used, prefer_not=NO_DRAW)
     sys.exit(0)
 
 # ── كتابة السيناريو ──
@@ -79,19 +80,19 @@ def validate(sb):
         if k is None or sc < .72: E.append(f"beat {i}: 'at' must copy 2-3 words exactly from the quote ('{b.get('at')}' not found)"); continue
         if k <= last: E.append(f"beat {i}: 'at' must come after the previous beat in the quote")
         if i == 0 and k > 2: E.append("beat 0 must start at the first word of the quote")
-        if k - max(last, 0) > 12 and i > 0: E.append(f"beat {i}: more than 12 words without a new beat before '{b.get('at')}'")
+        if k - max(last, 0) > 14 and i > 0: E.append(f"beat {i}: more than 14 words without a new beat before '{b.get('at')}' (add a beat in between)")
         if inside and m not in INSIDE_OK | EXIT: E.append(f"beat {i}: '{m}' is not visible while the camera is inside the heart; come out first (pull_out, guard or hold)")
         if m == "dive": inside = True
         if m in EXIT: inside = False
         last, lastpos = k, k
-    if beats and len(NW) - lastpos > 14: E.append("the last beats leave the end of the quote empty: add a beat near the end")
+    if beats and len(NW) - lastpos > 16: E.append("the last beats leave the end of the quote empty: add a beat near the end")
     if inside: E.append("the camera stays inside the heart at the end: come out with pull_out, guard or hold")
     if beats and beats[-1].get("meaning") not in ENDS: E.append(f"end on one of {sorted(ENDS)}")
     if len({b.get("meaning") for b in beats}) < 6: E.append("use at least 6 different meanings so the picture keeps changing")
     kw = sb.get("keywords") or []
     if not 3 <= len(kw) <= 12: E.append("give 3 to 12 keywords")
     for w in kw:
-        if not any(sim(norm(w), x) >= .85 for x in NW): E.append(f"keyword '{w}' is not a word of the quote")
+        if not all(any(sim(norm(p_), x) >= .85 for x in NW) for p_ in str(w).split() if norm(p_)): E.append(f"keyword '{w}' is not in the quote")
     if not str(sb.get("idea", "")).strip(): E.append("'idea' is empty")
     sig = signature({**sb, "beats": [b for b in beats if b.get("meaning") in MEANINGS]})
     for old in IDEAS[-6:]:
@@ -116,7 +117,7 @@ Other rules:
 - Cast: "a" (the main person, drawn on the left) and optionally "b" (a second person, on the right). Roles: {", ".join(ROLES)}. Use "b": null for a lesson about one person and their own heart.
 - "distraction" (what pulls a person away, used by 'distract'): {", ".join(DISTRACTIONS)}. phones = screens and distractions, coins = money and the world, shadows = desires and heedlessness.
 - 'dive' goes into the heart of b (or of a when alone). While inside, only {", ".join(sorted(INSIDE_OK))} are visible; leave with pull_out, guard or hold.
-- Each beat starts at a phrase: "at" = its first 2-3 words copied exactly from the quote, in order. The first beat starts at the first word. A new beat every 5 to 10 words. Never more than 12 words without one.
+- Each beat starts at a phrase: "at" = its first 2-3 words copied exactly from the quote, in order. The first beat starts at the first word. A new beat every 5 to 10 words. Never more than 14 words without one; count the words.
 - Story with a turn: setup (what the sheikh names), the problem growing, a clear turning point, the answer. End on the warmest moment, held: hold, guard, ignite or grow.
 - Never depict the Prophet (peace be upon him), a Companion, a prophet or an angel. The figures are ordinary people of today. Nobody speaks.
 - keywords: 3 to 12 words from the quote that glow in the captions (the key words of the meaning).

@@ -1,19 +1,8 @@
 {
- "try": 32,
- "note": "تجربة درس آخر بلا تدخل (لقطات فقط) + العينة 4 مصلحة. لا ترسل لأحد.",
- "jobs": [
-  {
-   "contentId": "auto",
-   "itemId": "auto",
-   "mode": "motion",
-   "stage": "stills"
-  },
-  {
-   "contentId": "nOkuyxW2QRHYsxRoTCtH2A",
-   "itemId": "ZaEuKyq-v8grINR_98zDpw",
-   "mode": "motion",
-   "stage": "full",
-   "seed": "samples/seed-motion"
-  }
- ]
+ "try": 33,
+ "note": "تجربة درس آخر بلا تدخل (لقطات فقط). لا ترسل لأحد.",
+ "contentId": "auto",
+ "itemId": "auto",
+ "mode": "motion",
+ "stage": "stills"
 }

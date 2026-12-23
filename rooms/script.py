@@ -46,10 +46,12 @@ for n, c in enumerate(CH["sentences"]):
     st = quiet_near(env, span[0]["t"] - 110, 260, 90)
     en = quiet_near(env, span[-1]["e"] + 120, 90, 380)
     if en - st < 1500: print("قصيرة جدًا، تُرمى"); continue
-    full = read_wav(win); x = full[int(st * SR / 1000): int(en * SR / 1000)]
+    st = max(0, st); full = read_wav(win); x = full[int(st * SR / 1000): int(en * SR / 1000)]
     if len(x) < SR:   # الصوت ما يوافقش التوقيت (ملف ناقص أو توقيت التفريغ مزاح): نسجل ونرمي، لا نخمّن
         print(f"الصوت لا يوافق التوقيت: النافذة {round(len(full) / SR, 1)}ث، المطلوب {round(st / 1000, 1)}-{round(en / 1000, 1)}ث، الجزء {part}، من {round(w0 / 1000)}ث"); continue
     f = int(.012 * SR); x[:f] *= np.linspace(0, 1, f); x[-f:] *= np.linspace(1, 0, f)
+    if heard < .6 * len(span) and os.environ.get("DOAT_STRICT_HEARD", "1") == "1":   # الصوت ما يقولش هذا الكلام (توقيت التفريغ مزاح): لا نركّب كتابة على صوت آخر
+        print(f"الصوت لا يطابق التفريغ (سُمع {heard}/{len(span)}): تُرمى"); continue
     words = [{"w": y["w"], "t": max(0, y["t"] - st), "e": max(0, y["e"] - st)} for y in span]
     out.append({**{k: c[k] for k in ("role", "meaning", "metaphor", "prompt", "motion", "sfx")}, "shots": c.get("shots", []),
                 "audio": x, "words": words, "match": round(heard / max(1, len(span)), 3),

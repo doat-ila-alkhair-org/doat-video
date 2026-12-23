@@ -42,7 +42,7 @@ for rnd in range(3):
     if res: break
     time.sleep(40 * (rnd + 1))
 if not res: print("فحص القصة: Gemini لم يرد"); json.dump({"ok": None, "log": LOG[-6:]}, open(os.path.join(out, "silent_check.json"), "w")); sys.exit(0)
-pf = [float(x) for x in res.get("per_frame") or [] if isinstance(x, (int, float))]
+pf = [min(2., max(0., float(x))) for x in res.get("per_frame") or [] if isinstance(x, (int, float))] if EXP else []
 res["meaning_shown"] = round(sum(pf) / (2 * len(pf)), 2) if pf else None          # قاعدة سامي: نسبة اللقطات اللي تبيّن معناها
 ok = float(res.get("score", 0)) >= 6.5 and (res["meaning_shown"] is None or res["meaning_shown"] >= .6)
 res["ok"] = ok
