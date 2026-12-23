@@ -75,6 +75,9 @@ if [ -n "$V" ]; then
   DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$V")
   mkdir -p "$OUT/vcheck"; for k in $(seq 0 13); do ffmpeg -v error -y -ss $(python3 -c "print(round(($DUR-.3)*($k+.5)/14,2))") -i "$V" -frames:v 1 "$OUT/vcheck/key_$(printf %02d $k).jpg"; done
   python3 rooms/story_check.py "$WORK" "$OUT/vcheck" || true; lap check_video
+  if [ "$MODE_RUN" = "full" ] && python3 -c "import json,sys; d=json.load(open('$OUT/vcheck/silent_check.json')); sys.exit(0 if float(d.get('score') or 0) >= 7 else 1)" 2>/dev/null; then
+    python3 rooms/motion/baseline.py compare "$WORK" "$OUT" || true; lap compare_baseline      # البوابة الثانية: خير من آخر فيديو مقبول؟
+  fi
 fi
 OUT_DIR="$OUT" python3 - "$WORK" "$CID" "$MODE" <<'P'
 import json, os, sys
@@ -95,6 +98,10 @@ dp = max(vv.get("distinct_pictures") or 0, vs.get("distinct_pictures") or 0)
 if os.environ.get("STILLS_FAILED"): score = None
 m["verdict"] = {"judge": score, "reason": "stills failed the silent check after rewrites; no full video" if os.environ.get("STILLS_FAILED") else "", "judge_stills": vs.get("score"), "distinct_pictures": dp, "meaning_shown": vs.get("meaning_shown"), "layout_ok": lay.get("ok"),
                 "pass": bool(score is not None and float(score) >= 7 and dp >= 3 and lay.get("ok"))}
+bc = j(os.path.join(out, "baseline_compare.json"))
+gate2 = bc.get("better") is True or bc.get("reason") == "no baseline yet"          # قاعدة سامي: ما يتنشر غير إذا ماشي أضعف من آخر فيديو مقبول
+m["verdict"].update({"baseline": {k: bc.get(k) for k in ("total_a", "total_b", "a", "b", "repeats_a", "verdict", "why", "better", "reason", "baseline")}, "better_than_last": gate2})
+if m["verdict"]["pass"] and not gate2: m["verdict"]["pass"] = False; m["verdict"]["reason"] = "weaker than the last approved video, or the comparison could not run"
 json.dump(m, open(os.path.join(w, "metrics.json"), "w"), indent=1); print("الأرقام:", json.dumps(m, ensure_ascii=False))
 sb = json.load(open(os.path.join(w, "storyboard.json"))); ch = json.load(open(os.path.join(w, "choice.json")))
 rec = {"contentId": cid, "benefitId": ch.get("benefitId"), "benefit": ch.get("title", ""), "idea": sb.get("idea", ""), "cast": sb.get("cast"),

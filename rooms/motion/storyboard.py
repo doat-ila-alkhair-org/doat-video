@@ -127,11 +127,20 @@ def validate(sb):
         jac = len(a & c) / max(1, len(a | c))
         if old.get("cast") == sig["cast"] and old.get("distraction", "phones") == sig["distraction"] and jac >= .6:
             E.append(f"too close to a recent video ({old.get('idea', '')[:90]}...): choose a different central image (other cast, other pull, other meanings)")
+    if BASELINE and beats:          # التنويع مع آخر فيديو منشور
+        mine = {b.get("meaning") for b in beats}; theirs = set(BASELINE.get("meanings", []))
+        if beats[0].get("meaning") == BASELINE.get("opening"): E.append(f"the opening meaning '{BASELINE.get('opening')}' repeats the last published video: open with another meaning")
+        if mine and len(mine & theirs) / len(mine) > .5: E.append(f"more than half of the meanings repeat the last published video ({', '.join(sorted(mine & theirs))}): use other scenes for some beats")
     return E
 
 
 acts = "\n".join(f"- {k}: {v[0]}" + (" (needs target)" if v[1] else "") for k, v in MEANINGS.items())
 recent = "\n".join(f"- {i.get('idea')} [cast {i.get('cast')}, pull: {i.get('distraction')}]" for i in IDEAS[-6:]) or "- none"
+_BP = os.path.join(ROOT, "state", "baseline", "baseline.json")
+BASELINE = json.load(open(_BP)) if os.path.exists(_BP) and not os.environ.get("SB_IGNORE_IDEAS") else {}
+if BASELINE:            # قاعدة سامي: كل فيديو خير من اللي قبلو، وبطريقة جديدة حتى المتابعين ما يملوش
+    recent += (f"\n- The last published video opened with '{BASELINE.get('opening')}' and used: {', '.join(sorted(set(BASELINE.get('meanings', []))))}. "
+               "Open with a different meaning, and make at least half of your meanings ones it did not use.")
 prophet = bool(PROPHET.search(norm_text(quote)))
 SYS = f"""You write the storyboard of a 30-45 s vertical cinematic motion video for an Islamic reminder. The sheikh's recorded words play as audio and appear as captions.
 The world: deep green space, human figures made of light (faceless, ordinary people of today), each heart a faceted golden gem; threads of light link people.
@@ -162,7 +171,7 @@ Return JSON only."""
 
 GLOSS = (', "gloss": [{"phrase": "a phrase of the quote, copied", "msa": "the same phrase in Modern Standard Arabic", "meaning_en": "its meaning in English"}]'
          ' (cover the whole quote, phrase by phrase; this shows how well you understood the Algerian dialect)') if os.environ.get("SB_GLOSS") else ""
-MECH = re.compile(r"keyword '|use 8 to 18 beats|same meaning as the beat before|is used \d+ times|'at' must|leave the end of the quote empty|more than 14 words without|subject must be|give 3 to 12 keywords|'why' is empty")
+MECH = re.compile(r"keyword '|use 8 to 18 beats|same meaning as the beat before|is used \d+ times|'at' must|leave the end of the quote empty|more than 14 words without|subject must be|give 3 to 12 keywords|'why' is empty|repeats the last published video|repeat the last published video")
 def mechanical(errs): return bool(errs) and len(errs) <= 2 and all(MECH.search(e) for e in errs)
 
 
