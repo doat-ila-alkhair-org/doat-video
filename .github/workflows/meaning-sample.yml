@@ -70,7 +70,8 @@ jobs:
               ./make_motion.sh "$CID" "$IID" $W $O "$STAGE" 2>&1 | tee -a out-log.txt; RC=${PIPESTATUS[0]}
               if [ "$RC" = "5" ] && [ "$(g wait_for_quota "")" = "1" ]; then
                 # الحصة اليومية للنموذج الجيد انتهت: نستنى تجددها (منتصف الليل بتوقيت المحيط الهادئ ≈ 08:00 UTC) ونعاود نفس الدرس
-                S=$(python3 -c "import datetime as d;n=d.datetime.utcnow();r=n.replace(hour=8,minute=5,second=0,microsecond=0);r=r if r>n else r+d.timedelta(days=1);print(min(int((r-n).total_seconds()),19800))")
+                S=$(python3 -c "import datetime as d;n=d.datetime.utcnow();r=n.replace(hour=8,minute=5,second=0,microsecond=0);r=r if r>n else r+d.timedelta(days=1);print(int((r-n).total_seconds()))")
+                if [ "$S" -gt 19500 ]; then echo "التجدد بعيد على حدود التشغيل (6 سا): الدرس يبقى في الانتظار" | tee -a out-log.txt; echo "queued" > "$W/queued.flag"; continue; fi
                 echo "ننتظر تجدد الحصة: $S ث" | tee -a out-log.txt; sleep "$S"
                 ./make_motion.sh "$CID" "$IID" $W $O "$STAGE" 2>&1 | tee -a out-log.txt || true
               fi
@@ -124,3 +125,19 @@ jobs:
           PY2
           cd "$d" && git init -q && git checkout -q -b meaning-out && git add . && git commit -q -m "عينة مشفرة (للمراجعة فقط) ${{ github.run_id }}"
           git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git" meaning-out
+      - name: الحكم (يفشل التشغيل إذا ما خرجش فيديو مراجَع، أو بقي الدرس في الانتظار)
+        if: always()
+        run: |
+          python3 - <<'PY4'
+          import glob, json, os, sys
+          bad = []
+          for m in glob.glob("work*/metrics.json"):
+              d = json.load(open(m)); v = d.get("verdict", {})
+              if v.get("judge") is None: bad.append(f"{m}: لا مراجعة (الفاحص ما ردّش)")
+              elif not v.get("pass"): bad.append(f"{m}: ما نجحش ({v})")
+          for q in glob.glob("work*/queued.json") + glob.glob("work*/queued.flag"): bad.append(f"{q}: الدرس في الانتظار (الحصة)")
+          for f in glob.glob("work*/storyboard_failed.json"): bad.append(f"{f}: لا سيناريو يمر")
+          if not glob.glob("work*/metrics.json") and not bad: bad.append("ما خرجت حتى نتيجة")
+          print("\n".join(bad) or "نجح")
+          sys.exit(1 if bad else 0)
+          PY4

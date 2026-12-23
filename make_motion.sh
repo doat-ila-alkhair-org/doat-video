@@ -53,10 +53,12 @@ def j(p):
     try: return json.load(open(p))
     except Exception: return {}
 out = os.environ.get("OUT_DIR", "")
-vc = j(os.path.join(out, "vcheck", "silent_check.json")) if mode == "full" else j(os.path.join(out, "silent_check_stills.json"))
-score = vc.get("score"); dp = vc.get("distinct_pictures")
-m["verdict"] = {"judge": score, "distinct_pictures": dp, "meaning_shown": j(os.path.join(out, "silent_check_stills.json")).get("meaning_shown"),
-                "pass": bool(score is not None and float(score) >= 7 and (dp or 0) >= 3)}
+vs = j(os.path.join(out, "silent_check_stills.json")); vv = j(os.path.join(out, "vcheck", "silent_check.json")) if mode == "full" else vs
+lay = j(os.path.join(out, "layout_qa.json"))
+score = vv.get("score") if vs.get("score") is not None else None          # لا مراجعة على اللقطات = لا حكم
+dp = max(vv.get("distinct_pictures") or 0, vs.get("distinct_pictures") or 0)
+m["verdict"] = {"judge": score, "judge_stills": vs.get("score"), "distinct_pictures": dp, "meaning_shown": vs.get("meaning_shown"), "layout_ok": lay.get("ok"),
+                "pass": bool(score is not None and float(score) >= 7 and dp >= 3 and lay.get("ok"))}
 json.dump(m, open(os.path.join(w, "metrics.json"), "w"), indent=1); print("الأرقام:", json.dumps(m, ensure_ascii=False))
 sb = json.load(open(os.path.join(w, "storyboard.json"))); ch = json.load(open(os.path.join(w, "choice.json")))
 rec = {"contentId": cid, "benefitId": ch.get("benefitId"), "benefit": ch.get("title", ""), "idea": sb.get("idea", ""), "cast": sb.get("cast"),
