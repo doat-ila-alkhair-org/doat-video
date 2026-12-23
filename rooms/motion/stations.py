@@ -242,213 +242,464 @@ DRAW = {"path_split": path_split, "scale": scale, "door": door, "lamp": lamp, "w
         "chain_break": chain_break, "mirror": mirror, "crowd_spread": crowd_spread}
 
 
-# ══════════ أشياء يومية: ناس عاديين من اليوم بوقفات (جلوس، ركوع، سجود، دعاء، نوم) وأشياء تُعرف (صحن، كتاب، سجادة، ساعة، نافذة، باب) ══════════
-# الوقفات: مفاصل بوحدات من طول الشخص h، الأصل عند القدمين على الأرض، y للأعلى سالب. منظر جانبي للصلاة، أمامي للباقي.
+
+# ══════════ أشياء يومية بأسلوب العينة 4 ══════════
+# كل شيء من نور: خطوط رقيقة ذهبية أو كريمية، تعبئة شفافة تخفّ، توهج ناعم، وعمق. ألوان الهوية فقط (أخضر، ذهبي، كريمي)؛ الهاتف وحده بارد.
+# الناس نفس ناس العينة 4: ثوب طويل بلا ملامح، رأس دائري، قلب جوهرة. الوقفات بمنظر جانبي، بوحدات من طول الشخص h،
+# الأصل عند القاعدة على الأرض (y للأعلى سالب)، والوجه لليمين (face=1).
 J = ("head", "neck", "sh", "el", "ha", "hip", "kn", "ft")
 POSES = {
-    "stand": {"head": (0, -.9), "neck": (0, -.8), "sh": (.0, -.77), "el": (.03, -.6), "ha": (.03, -.44), "hip": (0, -.47), "kn": (.01, -.24), "ft": (0, 0)},
-    "qiyam": {"head": (0, -.9), "neck": (0, -.8), "sh": (.0, -.77), "el": (.07, -.64), "ha": (.06, -.6), "hip": (0, -.47), "kn": (.01, -.24), "ft": (0, 0)},
-    "ruku":  {"head": (.42, -.5), "neck": (.33, -.5), "sh": (.3, -.5), "el": (.2, -.38), "ha": (.08, -.27), "hip": (0, -.48), "kn": (.02, -.24), "ft": (0, 0)},
-    "sujud": {"head": (.37, -.05), "neck": (.3, -.1), "sh": (.26, -.13), "el": (.24, -.05), "ha": (.31, -.01), "hip": (-.05, -.27), "kn": (.02, -.02), "ft": (-.2, 0)},
-    "julus": {"head": (-.01, -.62), "neck": (-.01, -.53), "sh": (-.01, -.5), "el": (.07, -.33), "ha": (.17, -.13), "hip": (-.05, -.2), "kn": (.18, -.04), "ft": (-.17, 0)},
-    "dua":   {"head": (0, -.9), "neck": (0, -.8), "sh": (.0, -.77), "el": (.12, -.68), "ha": (.15, -.82), "hip": (0, -.47), "kn": (.01, -.24), "ft": (0, 0)},
-    "sit":   {"head": (0, -.57), "neck": (0, -.47), "sh": (0, -.44), "el": (.07, -.29), "ha": (.17, -.2), "hip": (0, -.12), "kn": (.24, -.05), "ft": (.04, -.01)},
-    "read":  {"head": (.04, -.56), "neck": (.01, -.47), "sh": (0, -.44), "el": (.11, -.31), "ha": (.21, -.33), "hip": (0, -.12), "kn": (.24, -.05), "ft": (.04, -.01)},
-    "lie":   {"head": (-.42, -.1), "neck": (-.33, -.1), "sh": (-.3, -.1), "el": (-.15, -.08), "ha": (-.02, -.08), "hip": (0, -.1), "kn": (.22, -.1), "ft": (.44, -.08)},
-    "phone": {"head": (.08, -.52), "neck": (.03, -.45), "sh": (.01, -.43), "el": (.1, -.29), "ha": (.17, -.36), "hip": (0, -.12), "kn": (.24, -.05), "ft": (.04, -.01)},
+    # قيام: اليدان مضمومتان على الصدر
+    "qiyam": {"head": (.01, -.905), "neck": (0, -.825), "sh": (0, -.785), "el": (.07, -.665), "ha": (.1, -.7), "hip": (0, -.48), "kn": (.01, -.25), "ft": (0, 0)},
+    # وقوف عادي (والاعتدال من الركوع): اليدان على الجنب
+    "stand": {"head": (.01, -.905), "neck": (0, -.825), "sh": (0, -.785), "el": (.02, -.625), "ha": (.03, -.47), "hip": (0, -.48), "kn": (.01, -.25), "ft": (0, 0)},
+    # ركوع: الظهر مستوٍ، الرأس على خط الظهر، اليدان على الركبتين، الرجلان مستقيمتان
+    "ruku": {"head": (.43, -.5), "neck": (.36, -.5), "sh": (.31, -.5), "el": (.18, -.385), "ha": (.05, -.27), "hip": (-.02, -.49), "kn": (.01, -.25), "ft": (0, 0)},
+    # نزول للسجود على الركبتين (انتقال قصير)
+    "kneel": {"head": (.06, -.66), "neck": (.05, -.59), "sh": (.05, -.555), "el": (.1, -.42), "ha": (.14, -.3), "hip": (.02, -.28), "kn": (.06, -.035), "ft": (-.2, -.01)},
+    # سجود: الجبهة واليدان والركبتان وأطراف القدمين على الأرض، الحوض مرفوع
+    "sujud": {"head": (.41, -.064), "neck": (.34, -.1), "sh": (.29, -.135), "el": (.23, -.1), "ha": (.33, -.012), "hip": (-.02, -.3), "kn": (.05, -.035), "ft": (-.21, -.012)},
+    # جلوس بين السجدتين وللتشهد: على القدمين، الظهر قائم، اليدان على الفخذين
+    "julus": {"head": (-.01, -.6), "neck": (-.02, -.52), "sh": (-.02, -.485), "el": (.06, -.33), "ha": (.17, -.14), "hip": (-.04, -.16), "kn": (.21, -.035), "ft": (-.12, -.012)},
+    # دعاء: جالس، اليدان مرفوعتان قدّام الصدر
+    "dua": {"head": (0, -.6), "neck": (-.01, -.52), "sh": (-.02, -.485), "el": (.1, -.36), "ha": (.19, -.43), "hip": (-.04, -.16), "kn": (.21, -.035), "ft": (-.12, -.012)},
+    # جالس على الأرض
+    "sit": {"head": (.01, -.55), "neck": (0, -.47), "sh": (-.01, -.435), "el": (.07, -.29), "ha": (.18, -.2), "hip": (0, -.12), "kn": (.23, -.075), "ft": (.08, -.015)},
+    # جالس يقرأ: الرأس مايل للكتاب
+    "read": {"head": (.06, -.53), "neck": (.03, -.46), "sh": (0, -.43), "el": (.1, -.3), "ha": (.21, -.31), "hip": (0, -.12), "kn": (.23, -.075), "ft": (.08, -.015)},
+    # راقد على ظهره (الأصل فوق الفراش)
+    "lie": {"head": (-.43, -.075), "neck": (-.35, -.07), "sh": (-.31, -.07), "el": (-.16, -.085), "ha": (-.02, -.07), "hip": (0, -.065), "kn": (.22, -.065), "ft": (.44, -.05)},
+    # قاعد في فراشه، رجليه ممدودتين
+    "situp": {"head": (-.02, -.44), "neck": (-.03, -.36), "sh": (-.03, -.325), "el": (.04, -.18), "ha": (.12, -.07), "hip": (0, -.05), "kn": (.22, -.06), "ft": (.44, -.05)},
+    # قاعد على طرف الفراش، رجليه على الأرض (الفراش علوه .26)
+    "edge": {"head": (-.01, -.685), "neck": (-.02, -.605), "sh": (-.02, -.57), "el": (.06, -.42), "ha": (.17, -.29), "hip": (0, -.27), "kn": (.2, -.27), "ft": (.22, 0)},
 }
-PRAYER = ["qiyam", "ruku", "qiyam", "sujud", "julus", "sujud", "qiyam"]
+PRAYER = ["qiyam", "ruku", "stand", "kneel", "sujud", "julus", "sujud", "julus"]
+STEP = {"kneel": .35}          # الانتقال للسجود قصير
 
 
-def pose_at(seq, u):
-    """تنقّل ناعم بين وقفات متتالية (u من 0 إلى 1 على كامل السلسلة)."""
-    u = max(0., min(.9999, u)) * (len(seq) - 1); i = int(u); f = u - i; f = f * f * (3 - 2 * f)
-    a, b = POSES[seq[i]], POSES[seq[min(i + 1, len(seq) - 1)]]
-    return {j: (a[j][0] + (b[j][0] - a[j][0]) * f, a[j][1] + (b[j][1] - a[j][1]) * f) for j in J}
+def wpose(pose, x, y, h, face=1):
+    """وقفة في إحداثيات المحطة: كل مفصل = القاعدة + الوقفة × h."""
+    if isinstance(pose, str): pose = POSES[pose]
+    return {j: (x + face * pose[j][0] * h, y + pose[j][1] * h) for j in J}
 
 
-def body(c, O, cam, x, y, h, pose, color, a, face=1, z=0.):
-    """شخص من نور بوقفة: أطراف سميكة شفافة بحافة مضيئة، ورأس دائري، وقلب جوهرة. بلا ملامح."""
-    def P_(j): q = pose[j]; return _p(O, x + face * q[0] * h, y + q[1] * h, cam, z)
-    pts = {j: P_(j) for j in J}
+def mixp(A, B, f):
+    return {j: (A[j][0] + (B[j][0] - A[j][0]) * f, A[j][1] + (B[j][1] - A[j][1]) * f) for j in J}
+
+
+def seq_pose(seq, u, hold=.62):
+    """سلسلة وقفات: كل وقفة تثبت أغلب وقتها ثم تنتقل بنعومة (حتى تُقرأ كل وقفة)."""
+    wts = [STEP.get(n, 1.) for n in seq[:-1]]; tot = sum(wts); u = max(0., min(1., u)) * tot
+    for i, w_ in enumerate(wts):
+        if u <= w_ or i == len(wts) - 1:
+            f = min(1., u / w_); f = 0. if f < hold else ss((f - hold) / (1 - hold))
+            return mixp(POSES[seq[i]], POSES[seq[i + 1]], f)
+        u -= w_
+    return dict(POSES[seq[-1]])
+
+
+def keys_pose(keys, k):
+    """مفاتيح (k، مفاصل جاهزة في المحطة): انتقال ناعم بين كل مفتاح والي بعده."""
+    if k <= keys[0][0]: return keys[0][1]
+    for (k0, a0), (k1, a1) in zip(keys, keys[1:]):
+        if k <= k1: return mixp(a0, a1, ss((k - k0) / max(1e-6, k1 - k0)))
+    return keys[-1][1]
+
+
+def _gs(color, a, w, blur):
+    q = P(color, a, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1., w), StrokeCap=skia.Paint.kRound_Cap, StrokeJoin=skia.Paint.kRound_Join)
+    if blur > 0: q.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, blur))
+    return q
+
+
+def lit(c, pa, color, a, s, fill=.18, rim=.85, gl=.35, width=1.6, g0=None, g1=None):
+    """أي شيء من نور (نفس أسلوب الأشخاص): تعبئة شفافة تخفّ، حافة رقيقة مضيئة، وتوهج ناعم حولها."""
+    if a <= 0: return
+    b = pa.getBounds(); p0 = g0 or (b.centerX(), b.top()); p1 = g1 or (b.centerX(), b.bottom())
+    if fill > 0:
+        q = skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeLinear([p0, p1], [color, color & 0x00FFFFFF], [.25, 1.])); q.setAlphaf(cl(a * fill)); c.drawPath(pa, q)
+    if gl > 0: c.drawPath(pa, _gs(color, a * gl, width * s * 4, width * s * 3))
+    if rim > 0: c.drawPath(pa, _gs(color, a * rim, max(1.2, width * s), 0))
+
+
+def lline(c, pts, color, a, s, w=1.6, gl=.4):
+    """خط من نور رقيق مع توهجه."""
+    pts = [p for p in pts if p]
+    if len(pts) < 2: return
+    pa = skia.Path(); pa.moveTo(pts[0][0], pts[0][1])
+    for p in pts[1:]: pa.lineTo(p[0], p[1])
+    if gl > 0: c.drawPath(pa, _gs(color, a * gl, w * s * 4, w * s * 3))
+    c.drawPath(pa, _gs(color, a, max(1., w * s), 0))
+
+
+def _poly(pts):
+    pa = skia.Path(); pa.moveTo(pts[0][0], pts[0][1])
+    for p in pts[1:]: pa.lineTo(p[0], p[1])
+    pa.close(); return pa
+
+
+def _hull(pts):
+    pts = sorted(set((round(p[0], 2), round(p[1], 2)) for p in pts))
+    if len(pts) < 3: return pts
+    def cr(o, a_, b_): return (a_[0] - o[0]) * (b_[1] - o[1]) - (a_[1] - o[1]) * (b_[0] - o[0])
+    lo, up = [], []
+    for p in pts:
+        while len(lo) >= 2 and cr(lo[-2], lo[-1], p) <= 0: lo.pop()
+        lo.append(p)
+    for p in reversed(pts):
+        while len(up) >= 2 and cr(up[-2], up[-1], p) <= 0: up.pop()
+        up.append(p)
+    return lo[:-1] + up[:-1]
+
+
+def _blob(circles, extra=()):
+    """غلاف ناعم حول دوائر (مفصل ونصف قطره): يعطي شكل الثوب."""
+    pts = list(extra)
+    for (x, y, r) in circles:
+        for i in range(16): an = i * math.pi / 8; pts.append((x + math.cos(an) * r, y + math.sin(an) * r))
+    return _poly(_hull(pts))
+
+
+def _arm(pts, keys, w):
+    pa = skia.Path(); pa.moveTo(*pts[keys[0]][:2])
+    for k_ in keys[1:]: pa.lineTo(*pts[k_][:2])
+    out = skia.Path(); skia.Paint(Style=skia.Paint.kStroke_Style, StrokeWidth=w, StrokeCap=skia.Paint.kRound_Cap, StrokeJoin=skia.Paint.kRound_Join).getFillPath(pa, out)
+    return out
+
+
+def person(c, O, cam, jw, h, color, a, face=1, z=0., heart=1.):
+    """شخص العينة 4 بأي وقفة: ثوب طويل يتسع للأسفل (يغطي الرجلين وهو قاعد أو ساجد)، تعبئة شفافة تخفّ، حافة مضيئة،
+    توهج، رأس دائري بلا ملامح، وقلب جوهرة. jw = مفاصل في إحداثيات المحطة."""
+    if a <= 0: return None
+    pts = {j: _p(O, jw[j][0], jw[j][1], cam, z) for j in J}
     if any(v is None for v in pts.values()): return None
     s = pts["hip"][2]; w = h * s
-    def seg(chain, wid):
-        pa = skia.Path(); pa.moveTo(pts[chain[0]][0], pts[chain[0]][1])
-        for j in chain[1:]: pa.lineTo(pts[j][0], pts[j][1])
-        out = skia.Path(); skia.Paint(Style=skia.Paint.kStroke_Style, StrokeWidth=w * wid, StrokeCap=skia.Paint.kRound_Cap, StrokeJoin=skia.Paint.kRound_Join).getFillPath(pa, out)
-        return out
-    back = dict(pts); back["el"] = (pts["el"][0] - face * w * .03, pts["el"][1] + w * .01); back["ha"] = (pts["ha"][0] - face * w * .03, pts["ha"][1] + w * .01)
-    pts_b = back
-    fat = seg(("neck", "hip"), .13)                                         # جذع أعرض، أطراف أرق
-    for ch, wid in ((("hip", "kn", "ft"), .075), (("sh", "el", "ha"), .055)):
-        fat = skia.Op(fat, seg(ch, wid), skia.PathOp.kUnion_PathOp) or fat
-    pts_save = pts; pts = pts_b; arm2 = seg(("sh", "el", "ha"), .05); pts = pts_save
-    c.drawPath(arm2, P(color, a * .14)); c.drawPath(arm2, P(color, a * .45, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1, w * .004)))
-    c.drawPath(fat, P(color, a * .26))
-    c.drawPath(fat, P(color, a * .9, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1.2, w * .006)))
-    c.drawPath(fat, glow(color, a * .25, w * .012))
-    hx, hy = pts["head"][0], pts["head"][1]; r = w * .062
-    c.drawCircle(hx, hy, r, P(color, a * .3)); c.drawCircle(hx, hy, r, P(color, a * .9, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1.2, w * .007)))
+    standing = (jw["ft"][1] - jw["hip"][1]) > .3 * h and abs(jw["ft"][0] - jw["hip"][0]) < .12 * h
+    torso = _blob([(pts["neck"][0], pts["neck"][1], .05 * w), (pts["sh"][0], pts["sh"][1], .078 * w), (pts["hip"][0], pts["hip"][1], .088 * w)])
+    hem = []
+    if standing:          # ثوب واقف: يتسع حتى الكعبين
+        fx, fy = pts["ft"][0], pts["ft"][1]; hem = [(fx - face * .115 * w, fy), (fx + face * .125 * w, fy), (fx - face * .1 * w, fy - .05 * w), (fx + face * .11 * w, fy - .05 * w)]
+    lower = _blob([(pts["hip"][0], pts["hip"][1], .09 * w), (pts["kn"][0], pts["kn"][1], .072 * w), (pts["ft"][0], pts["ft"][1], .045 * w)], hem)
+    bod = skia.Op(torso, lower, skia.PathOp.kUnion_PathOp) or torso
+    g0, g1 = pts["head"][:2], pts["ft"][:2]
+    fade = skia.GradientShader.MakeLinear([g0, g1], [color, color & 0x00FFFFFF], [.3, 1.15])
+    far = dict(pts); far["el"] = (pts["el"][0] - face * .035 * w, pts["el"][1] + .012 * w); far["ha"] = (pts["ha"][0] - face * .03 * w, pts["ha"][1] + .01 * w)
+    arm2 = _arm(far, ("sh", "el", "ha"), .05 * w)                                  # الذراع البعيدة وراء الجسم
+    c.drawPath(arm2, P(color, a * .12)); c.drawPath(arm2, _gs(color, a * .4, max(1, .005 * w), 0))
+    q = skia.Paint(AntiAlias=True, Shader=fade); q.setAlphaf(cl(a * .3)); c.drawPath(bod, q)
+    c.drawPath(bod, _gs(color, a * .3, .02 * w, .012 * w))                          # توهج الحافة
+    rim = skia.Paint(AntiAlias=True, Shader=fade, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1.2, .007 * w)); rim.setAlphaf(cl(a * .95)); c.drawPath(bod, rim)
+    if heart > 0:
+        hp = (pts["sh"][0] + (pts["hip"][0] - pts["sh"][0]) * .32 + face * .02 * w, pts["sh"][1] + (pts["hip"][1] - pts["sh"][1]) * .32)
+        gem(c, hp[0], hp[1], .036 * w, GOLD, a, inner=.3 + .6 * heart)
+    arm1 = _arm(pts, ("sh", "el", "ha"), .052 * w)                                 # الذراع القريبة (كمّ الثوب) فوق الجسم
+    c.drawPath(arm1, P(color, a * .22)); c.drawPath(arm1, _gs(color, a * .85, max(1.1, .006 * w), 0)); c.drawPath(arm1, _gs(color, a * .2, .015 * w, .01 * w))
+    c.drawCircle(pts["ha"][0], pts["ha"][1], .022 * w, P(color, a * .6))
+    hx, hy = pts["head"][0], pts["head"][1]; r = .062 * w
+    c.drawCircle(hx, hy, r * 1.1, glow(color, a * .25, r * .5))
+    c.drawCircle(hx, hy, r, P(color, a * .3)); c.drawCircle(hx, hy, r, _gs(color, a * .95, max(1.2, .007 * w), 0))
     if QA is not None and a > .3: QA.append(("head", hx - r, hy - r, hx + r, hy + r, w))
-    hp = ((pts["sh"][0] * 2 + pts["hip"][0]) / 3, (pts["sh"][1] * 2 + pts["hip"][1]) / 3)
-    gem(c, hp[0], hp[1], w * .035, GOLD, a, inner=.6)
     return pts
 
 
-def _ground(c, O, cam, a, y=0):
-    g1, g2 = _p(O, -480, y, cam), _p(O, 480, y + 6, cam)
-    if g1 and g2: c.drawLine(g1[0], g1[1], g2[0], g1[1], P(GOLD, .25 * a, StrokeWidth=2))
+def body(c, O, cam, x, y, h, pose, color, a, face=1, z=0.):
+    return person(c, O, cam, wpose(pose, x, y, h, face), h, color, a, face=face, z=z)
 
 
-def meal(c, O, cam, k, t, a=1.):
-    """سفرة: صحن طعام وكأسين بين شخصين جالسين، يمدون أيديهم للأكل."""
-    cl1, cl2 = _p(O, -260, 250, cam), _p(O, 260, 330, cam)
-    if not cl1 or not cl2: return
-    s = cl1[2]
-    c.drawOval(skia.Rect(cl1[0], cl1[1], cl2[0], cl2[1]), P(col(120, 90, 50), .55 * a))
-    pl = _p(O, 0, 285, cam); c.drawOval(skia.Rect(pl[0] - 90 * s, pl[1] - 26 * s, pl[0] + 90 * s, pl[1] + 26 * s), P(CREAM, a))
-    food = skia.Path(); food.moveTo(pl[0] - 62 * s, pl[1]); food.quadTo(pl[0], pl[1] - 70 * s, pl[0] + 62 * s, pl[1]); food.close()
-    c.drawPath(food, P(col(214, 160, 80), a))
-    for sx in (-170, 170):        # كأسان
-        cp = _p(O, sx, 270, cam); c.drawRect(skia.Rect(cp[0] - 16 * s, cp[1] - 50 * s, cp[0] + 16 * s, cp[1]), P(col(190, 225, 240), .8 * a))
-    reach = min(1, k * 1.5)
-    for sx, face in ((-330, 1), (330, -1)):
-        po = dict(POSES["sit"]); po["ha"] = (.16 + .2 * reach, -.27 + .12 * reach); po["el"] = (.1 + .08 * reach, -.32 + .05 * reach)
-        body(c, O, cam, sx, 300, 380, po, CREAM, a, face=face)
-    _box("obj", [cl1, cl2, _p(O, -420, 50, cam), _p(O, 420, 330, cam)])
+def _pool(c, O, cam, x, y, a, w=420, z=0., colr=None):
+    """بقعة ضوء ناعمة على الأرض تحت المشهد (عمق، والناس واقفين على نور)."""
+    l, r_ = _p(O, x - w, y, cam, z), _p(O, x + w, y, cam, z)
+    if not l or not r_: return
+    s = l[2]; cx_, cy_ = (l[0] + r_[0]) / 2, l[1]; rx = (r_[0] - l[0]) / 2
+    c.drawOval(skia.Rect(cx_ - rx, cy_ - rx * .12, cx_ + rx, cy_ + rx * .12), glow(colr or GOLD, .16 * a, 40 * s))
+    c.drawOval(skia.Rect(cx_ - rx * .8, cy_ - rx * .07, cx_ + rx * .8, cy_ + rx * .07), _gs(GOLD_L, .12 * a, 1.2 * s, 0))
 
 
-def circle(c, O, cam, k, t, a=1.):
-    """حلقة: ناس جالسين في دائرة، ونور في وسطها يكبر ويصل لقلوبهم (مجلس علم، ذكر، اجتماع)."""
-    n = 7; pts = []
+def _motes(c, O, cam, t, a, n=24, box=(-420, -400, 420, 420), z=0., colr=None, up=40., seed=3):
+    """ذرات نور طافية في المشهد (نفس غبار العينة 4)."""
+    rr = random.Random(seed)
     for i in range(n):
-        ang = math.pi / 2 + i * 2 * math.pi / n; x, z = math.cos(ang) * 300, math.sin(ang) * 300
-        pts.append((z, x, ang))
-    for z, x, ang in sorted(pts, key=lambda q: -q[0]):           # البعيد أولًا
-        body(c, O, cam, x, 330, 300, POSES["sit"], CREAM, a * (.7 + .3 * min(1, k * 2)), face=-1 if x > 0 else 1, z=z)
-    ctr = _p(O, 0, 300, cam)
-    if ctr:
-        s = ctr[2]; c.drawCircle(ctr[0], ctr[1] - 40 * s, (40 + 160 * k) * s, glow(GOLD_L, .55 * a, (30 + 60 * k) * s))
-        c.drawCircle(ctr[0], ctr[1] - 40 * s, 18 * s, P(col(255, 240, 200), a))
-    _box("obj", [_p(O, -380, 0, cam), _p(O, 380, 360, cam)])
+        x = rr.uniform(box[0], box[2]); y0 = rr.uniform(box[1], box[3]); ph = rr.random()
+        y = box[1] + ((y0 - box[1] - up * t * (.5 + ph)) % (box[3] - box[1]))
+        q = _p(O, x + 14 * math.sin(t * .4 + i), y, cam, z + rr.uniform(-200, 200))
+        if q: c.drawCircle(q[0], q[1], max(1., 3.2 * q[2]), glow(colr or GOLD_L, a * (.25 + .35 * ph), 1.5 * q[2]))
 
 
-def read(c, O, cam, k, t, a=1.):
-    """شخص جالس يقرأ كتابًا مفتوحًا (صفحات بلا كتابة)، ونور يصعد من الكتاب لقلبه."""
-    pts = body(c, O, cam, -40, 330, 520, POSES["read"], CREAM, a)
-    if not pts: return
-    hx, hy = pts["ha"][0], pts["ha"][1]; s = pts["hip"][2]
-    bk = skia.Path(); bk.moveTo(hx - 70 * s, hy - 10 * s); bk.lineTo(hx, hy + 6 * s); bk.lineTo(hx + 70 * s, hy - 10 * s); bk.lineTo(hx + 70 * s, hy - 60 * s); bk.lineTo(hx, hy - 44 * s); bk.lineTo(hx - 70 * s, hy - 60 * s); bk.close()
-    c.drawPath(bk, P(col(250, 244, 225), a)); c.drawPath(bk, P(GOLD, a, Style=skia.Paint.kStroke_Style, StrokeWidth=3 * s))
-    for i in range(4):
-        for sx in (-1, 1): c.drawLine(hx + sx * 12 * s, hy - 46 * s + i * 9 * s, hx + sx * 58 * s, hy - 50 * s + i * 9 * s, P(GOLD, .35 * a, StrokeWidth=2 * s))
-    for i in range(int(10 * k)):      # نور من الكتاب للقلب
-        u = ((t * .8 + i * .1) % 1.)
-        gx = hx + (pts["sh"][0] - hx) * u; gy = hy - 50 * s + (pts["sh"][1] + 80 * s - hy) * u
-        c.drawCircle(gx, gy, 6 * s, glow(GOLD_L, a * (1 - u), 3 * s))
-    _box("obj", [_p(O, -260, -60, cam), _p(O, 260, 340, cam)])
+def _beam(c, O, cam, top, base, wtop, wbase, a, z=0., colr=None):
+    """عمود ضوء ينزل من فوق (شفاف، يخفّ للأسفل)."""
+    p = [_p(O, top[0] - wtop, top[1], cam, z), _p(O, top[0] + wtop, top[1], cam, z), _p(O, base[0] + wbase, base[1], cam, z), _p(O, base[0] - wbase, base[1], cam, z)]
+    if not all(p): return
+    pa = _poly([q[:2] for q in p]); colr = colr or GOLD_L
+    q = skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeLinear([p[0][:2], p[3][:2]], [colr & 0x00FFFFFF, colr, colr & 0x00FFFFFF], [0., .55, 1.]))
+    q.setAlphaf(cl(.22 * a)); q.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, 18 * p[0][2])); c.drawPath(pa, q)
 
 
-def dua(c, O, cam, k, t, a=1.):
-    """شخص يرفع يديه بالدعاء، ونور ينزل من فوق لقلبه."""
-    po = pose_at(["stand", "dua"], min(1, k * 2.2))
-    pts = body(c, O, cam, 0, 380, 640, po, CREAM, a)
-    if not pts: return
-    s = pts["hip"][2]; top = _p(O, 0, -440, cam)
-    if top and k > .3:
-        g = min(1, (k - .3) / .5)
-        c.drawLine(top[0], top[1], pts["sh"][0], pts["sh"][1] + 60 * s, glow(GOLD_L, .5 * a * g, 30 * s))
-    _ground(c, O, cam, a, 382)
-    _box("obj", [_p(O, -200, -300, cam), _p(O, 200, 385, cam)])
-
-
-def mat(c, O, cam, x, y, a, w=200):
-    p1, p2, p3, p4 = _p(O, x - w * .55, y, cam, -40), _p(O, x + w * .95, y, cam, -40), _p(O, x + w * .95, y + 10, cam, 40), _p(O, x - w * .55, y + 10, cam, 40)
-    if not all((p1, p2, p3, p4)): return
-    pa = skia.Path(); pa.moveTo(*p1[:2]); pa.lineTo(*p2[:2]); pa.lineTo(*p3[:2]); pa.lineTo(*p4[:2]); pa.close()
-    c.drawPath(pa, P(col(130, 40, 45), .9 * a)); c.drawPath(pa, P(GOLD, .8 * a, Style=skia.Paint.kStroke_Style, StrokeWidth=3))
+def mat(c, O, cam, x0, x1, y, a, z0=-75, z1=75):
+    """سجادة صلاة من نور على الأرض: إطار ذهبي رقيق، إطار داخلي، محراب عند جهة الرأس، وأهداب في الطرفين."""
+    q = [_p(O, x0, y, cam, z0), _p(O, x1, y, cam, z0), _p(O, x1, y, cam, z1), _p(O, x0, y, cam, z1)]
+    if not all(q): return
+    s = q[0][2]
+    lit(c, _poly([p[:2] for p in q]), GOLD, a, s, fill=.3, rim=.9, gl=.35, width=1.8)
+    L = x1 - x0; ins = [_p(O, x0 + L * .05, y, cam, z0 * .72), _p(O, x1 - L * .05, y, cam, z0 * .72), _p(O, x1 - L * .05, y, cam, z1 * .72), _p(O, x0 + L * .05, y, cam, z1 * .72)]
+    lline(c, ins + ins[:1], GOLD_L, .5 * a, s, 1.1, 0)
+    arch = [_p(O, x1 - L * .2, y, cam, z * .6) for z in (-60, -45, -25)] + [_p(O, x1 - L * .07, y, cam, 0)] + [_p(O, x1 - L * .2, y, cam, z * .6) for z in (25, 45, 60)]
+    lline(c, arch, GOLD_L, .75 * a, s, 1.4, .3)
+    for xe, d in ((x0, -1), (x1, 1)):
+        for zz in range(int(z0 * .9), int(z1 * .9) + 1, 18):
+            e0, e1 = _p(O, xe, y, cam, zz), _p(O, xe + d * 16, y, cam, zz)
+            if e0 and e1: c.drawLine(e0[0], e0[1], e1[0], e1[1], _gs(GOLD_L, .45 * a, 1. * s, 0))
 
 
 def pray(c, O, cam, k, t, a=1.):
-    """سجادة صلاة وشخص يصلي: قيام، ركوع، سجود، جلوس (منظر جانبي)."""
-    mat(c, O, cam, 0, 380, a, 300)
-    body(c, O, cam, -60, 380, 560, pose_at(PRAYER, (k * 1.15) % 1. if k < 1 else .999), CREAM, a)
-    _box("obj", [_p(O, -260, -140, cam), _p(O, 300, 400, cam)])
-
-
-def phone_scene(c, O, cam, k, t, a=1.):
-    """شخص جالس رأسه في الهاتف، ضوء بارد على وجهه، والإشعارات تتكاثر."""
-    pts = body(c, O, cam, -60, 330, 520, POSES["phone"], CREAM, a)
-    if not pts: return
-    s = pts["hip"][2]; hx, hy = pts["ha"][0], pts["ha"][1]
-    phone_icon(c, hx + 10 * s, hy - 20 * s, 18 * s, 30 * s, a, k)
-    c.drawCircle(pts["head"][0], pts["head"][1], 70 * s, glow(COLD, .35 * a, 30 * s))
-    for i in range(int(8 * k)):
-        ang = i * .8 + t * .5; c.drawCircle(hx + math.cos(ang) * (120 + 15 * i) * s, hy - 60 * s + math.sin(ang) * (80 + 10 * i) * s, 8 * s, P(col(230, 70, 60), .8 * a))
-    _box("obj", [_p(O, -280, -60, cam), _p(O, 260, 340, cam)])
-
-
-def clock(c, O, cam, k, t, a=1.):
-    """ساعة كبيرة عقاربها تدور بسرعة: الوقت يمرّ."""
-    ce = _p(O, 0, -80, cam)
-    if not ce: return
-    s = ce[2]; R = 230 * s
-    c.drawCircle(ce[0], ce[1], R, P(col(20, 50, 44), a)); c.drawCircle(ce[0], ce[1], R, P(GOLD, a, Style=skia.Paint.kStroke_Style, StrokeWidth=10 * s))
-    for i in range(12):
-        an = i * math.pi / 6; c.drawLine(ce[0] + math.cos(an) * R * .82, ce[1] + math.sin(an) * R * .82, ce[0] + math.cos(an) * R * .93, ce[1] + math.sin(an) * R * .93, P(GOLD_L, a, StrokeWidth=5 * s))
-    mn = -math.pi / 2 + k * 12 * math.pi + t * .3; hr = -math.pi / 2 + k * math.pi
-    c.drawLine(ce[0], ce[1], ce[0] + math.cos(mn) * R * .78, ce[1] + math.sin(mn) * R * .78, P(CREAM, a, StrokeWidth=7 * s, StrokeCap=skia.Paint.kRound_Cap))
-    c.drawLine(ce[0], ce[1], ce[0] + math.cos(hr) * R * .5, ce[1] + math.sin(hr) * R * .5, P(CREAM, a, StrokeWidth=11 * s, StrokeCap=skia.Paint.kRound_Cap))
-    c.drawCircle(ce[0], ce[1], 12 * s, P(GOLD_L, a))
-    body(c, O, cam, -300, 420, 320, POSES["stand"], CREAM, a * .8)
-    _box("obj", [_p(O, -340, -320, cam), _p(O, 240, 420, cam)])
-
-
-def dawn(c, O, cam, k, t, a=1.):
-    """غرفة قبل الفجر: النافذة تضوي شوي بشوي، والشخص ينوض من فراشه ويقوم."""
-    w1, w2 = _p(O, 60, -330, cam), _p(O, 330, -60, cam)
-    if not w1 or not w2: return
-    s = w1[2]; lt = min(1, k * 1.4)
-    sky = skia.GradientShader.MakeLinear([(0, w1[1]), (0, w2[1])], [col(int(20 + 200 * lt), int(30 + 140 * lt), int(70 + 40 * lt)), col(int(10 + 240 * lt), int(20 + 190 * lt), int(50 + 60 * lt))])
-    c.drawRect(skia.Rect(w1[0], w1[1], w2[0], w2[1]), skia.Paint(Shader=sky, Alphaf=a))
-    c.drawRect(skia.Rect(w1[0], w1[1], w2[0], w2[1]), P(GOLD, a, Style=skia.Paint.kStroke_Style, StrokeWidth=8 * s))
-    c.drawLine((w1[0] + w2[0]) / 2, w1[1], (w1[0] + w2[0]) / 2, w2[1], P(GOLD, a, StrokeWidth=5 * s))
-    if lt > .3: c.drawCircle((w1[0] + w2[0]) / 2, w2[1] - 20 * s, 60 * s * lt, glow(col(255, 220, 150), .6 * a * lt, 30 * s))
-    b1, b2 = _p(O, -420, 250, cam), _p(O, 40, 330, cam)
-    if b1 and b2: c.drawRect(skia.Rect(b1[0], b1[1], b2[0], b2[1]), P(col(60, 70, 90), .9 * a)); c.drawRect(skia.Rect(b1[0], b1[1] - 30 * s, b1[0] + 90 * s, b1[1]), P(col(200, 200, 215), .8 * a))
-    u = max(0., min(1., (k - .25) / .6))
-    po = pose_at(["lie", "sit", "stand"], u)
-    body(c, O, cam, -190 + 120 * u, 250 + 130 * u * u if u < .5 else 380, 460, po, CREAM, a, face=1)
-    _box("obj", [_p(O, -430, -340, cam), _p(O, 340, 390, cam)])
-
-
-def doorway(c, O, cam, k, t, a=1.):
-    """باب الدار: بيت بسقف، الباب ينفتح وضوء دافئ يطلع، والشخص يرجع لداره."""
-    r1, r2 = _p(O, -300, -360, cam), _p(O, 300, 380, cam)
-    if not r1 or not r2: return
-    s = r1[2]
-    roof = skia.Path(); top = _p(O, 0, -360, cam); l = _p(O, -330, -150, cam); r = _p(O, 330, -150, cam)
-    roof.moveTo(*top[:2]); roof.lineTo(*l[:2]); roof.lineTo(*r[:2]); roof.close(); c.drawPath(roof, P(col(140, 70, 50), a))
-    wl, wr = _p(O, -280, -150, cam), _p(O, 280, 380, cam); c.drawRect(skia.Rect(wl[0], wl[1], wr[0], wr[1]), P(col(214, 196, 160), a))
-    d1, d2 = _p(O, -70, 120, cam), _p(O, 70, 380, cam); op = min(1, k * 1.6)
-    c.drawRect(skia.Rect(d1[0], d1[1], d2[0], d2[1]), P(col(255, 220, 150), a))
-    c.drawRect(skia.Rect(d1[0] + (d2[0] - d1[0]) * op, d1[1], d2[0], d2[1]), P(col(90, 50, 30), a))
-    if op > 0: c.drawCircle((d1[0] + d2[0]) / 2, d2[1], 200 * s * op, glow(col(255, 210, 140), .35 * a, 60 * s))
-    for wx in (-190, 190):
-        q1, q2 = _p(O, wx - 50, -60, cam), _p(O, wx + 50, 30, cam); c.drawRect(skia.Rect(q1[0], q1[1], q2[0], q2[1]), P(col(255, 220, 150), .85 * a))
-    u = min(1, k * 1.3)
-    body(c, O, cam, 260 - 240 * u, 390, 300, POSES["stand"], CREAM, a * (1 - .6 * max(0, k - .85) / .15), face=-1)
-    _box("obj", [r1, r2])
+    """شخص يصلي على سجادة (منظر جانبي): قيام واليدان على الصدر، ركوع بظهر مستوٍ، اعتدال، سجود على الأعضاء السبعة، جلوس."""
+    h = 760; x = -210; y = 430
+    _pool(c, O, cam, 0, y, a, 460)
+    _beam(c, O, cam, (40, -470), (40, y), 120, 300, a * .8)
+    mat(c, O, cam, x - 120, x + 520, y, a)
+    _motes(c, O, cam, t, a, 22)
+    person(c, O, cam, wpose(seq_pose(PRAYER, min(1., k / .92)), x, y, h), h, CREAM, a)
+    _box("obj", [_p(O, -340, -230, cam), _p(O, 320, 440, cam)])
 
 
 def imitate(c, O, cam, k, t, a=1.):
-    """كبير وصغير جنب بعض على سجاجيد: الكبير يصلي والصغير يتبعه ويقلّده بعد لحظة (القدوة)."""
-    mat(c, O, cam, -230, 390, a, 230); mat(c, O, cam, 140, 390, a, 170)
-    u = (k * 1.1) % 1. if k < 1 else .999
-    body(c, O, cam, -260, 390, 520, pose_at(PRAYER, u), CREAM, a)
-    body(c, O, cam, 120, 390, 340, pose_at(PRAYER, max(0., u - .025)), GOLD_L, a)
-    _box("obj", [_p(O, -400, -100, cam), _p(O, 330, 400, cam)])
+    """القدوة: الكبير يصلي قدّام، والصغير جنبه ووراه شوية يتبعه دايمًا بعد لحظة، وفي الأخير الزوج في نفس الوقفة."""
+    y = 430; xa, ha = -20, 700; xc, hc, zc = -390, 440, 170
+    _pool(c, O, cam, -60, y, a, 480)
+    _beam(c, O, cam, (0, -470), (-40, y), 140, 360, a * .7)
+    mat(c, O, cam, xc - 80, xc + 300, y, a * .85, zc - 55, zc + 55)
+    mat(c, O, cam, xa - 110, xa + 470, y, a)
+    _motes(c, O, cam, t, a, 18)
+    ua = min(1., k / .86); uc = min(1., max(0., (k - .08) / .86))          # الصغير يبدأ بعد الكبير ويوصل لنفس الوقفة
+    person(c, O, cam, wpose(seq_pose(PRAYER, uc), xc, y, hc), hc, GOLD_L, a, z=zc)
+    person(c, O, cam, wpose(seq_pose(PRAYER, ua), xa, y, ha), ha, CREAM, a)
+    _box("obj", [_p(O, -470, -180, cam, zc), _p(O, 320, 440, cam)])
+
+
+def dawn(c, O, cam, k, t, a=1.):
+    """غرفة قبل الفجر (من قريب): النافذة تضوي شوي بشوي وضوءها يمتد في الغرفة حتى الفراش؛ الشخص راقد، يقعد، يقعد على طرف الفراش، ثم يقوم."""
+    lt = ss(min(1., k / .85)); y = 430; zb = 0.
+    w = [_p(O, 110, -400, cam, 160), _p(O, 410, -400, cam, 160), _p(O, 410, -60, cam, 160), _p(O, 110, -60, cam, 160)]
+    if not all(w): return
+    s = w[0][2]
+    sky = skia.GradientShader.MakeLinear([w[0][:2], w[3][:2]], [col(int(8 + 60 * lt), int(40 + 110 * lt), int(40 + 70 * lt)), col(int(20 + 230 * lt), int(50 + 170 * lt), int(40 + 90 * lt))])
+    sp = skia.Paint(AntiAlias=True, Shader=sky); sp.setAlphaf(cl(a * (.5 + .4 * lt))); c.drawPath(_poly([p[:2] for p in w]), sp)
+    if lt > .05: c.drawCircle((w[2][0] + w[3][0]) / 2, w[2][1] - 20 * s, 120 * s * lt, glow(col(255, 222, 160), .55 * a * lt, 60 * s))
+    lit(c, _poly([p[:2] for p in w]), CREAM, a, s, fill=0, rim=.85, gl=.4, width=2.)
+    mid = [_p(O, 260, -400, cam, 160), _p(O, 260, -60, cam, 160)]; lline(c, mid, CREAM, .7 * a, s, 1.5, .2)
+    cr = [_p(O, 110, -230, cam, 160), _p(O, 410, -230, cam, 160)]; lline(c, cr, CREAM, .5 * a, s, 1.2, 0)
+    reach = -380 * lt                                                          # ضوء النافذة يمتد على الأرض نحو الفراش
+    fl = [w[3], w[2], _p(O, 330, y, cam, -40), _p(O, 120 + reach, y, cam, -40)]
+    if all(fl):
+        q = skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeLinear([w[3][:2], fl[3][:2]], [col(255, 225, 165), col(255, 225, 165) & 0x00FFFFFF], [0., 1.]))
+        q.setAlphaf(cl(.3 * a * lt)); q.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, 16 * s)); c.drawPath(_poly([p[:2] for p in fl]), q)
+    _pool(c, O, cam, -40, y, a * (.5 + .5 * lt), 460)
+    bt = 270                                                                   # الفراش: إطار من نور، مخدة عند اليسار
+    top = [_p(O, -340, bt, cam, zb - 90), _p(O, 235, bt, cam, zb - 90), _p(O, 235, bt, cam, zb + 90), _p(O, -340, bt, cam, zb + 90)]
+    side = [_p(O, -340, bt, cam, zb - 90), _p(O, 235, bt, cam, zb - 90), _p(O, 235, y - 20, cam, zb - 90), _p(O, -340, y - 20, cam, zb - 90)]
+    if all(top) and all(side):
+        lit(c, _poly([p[:2] for p in side]), GOLD, a * .8, s, fill=.22, rim=.7, gl=.2, width=1.5)
+        lit(c, _poly([p[:2] for p in top]), CREAM, a * .8, s, fill=.12, rim=.6, gl=.2, width=1.2)
+        for xl in (-330, 225):
+            l0, l1 = _p(O, xl, y - 20, cam, zb - 90), _p(O, xl, y, cam, zb - 90); lline(c, [l0, l1], GOLD, .7 * a, s, 2, 0)
+        pw = _p(O, -275, bt - 22, cam, zb)
+        if pw: lit(c, skia.Path.Oval(skia.Rect(pw[0] - 62 * s, pw[1] - 24 * s, pw[0] + 62 * s, pw[1] + 24 * s)), CREAM, a, s, fill=.3, rim=.8, gl=.3, width=1.4)
+    h = 620
+    keys = [(0., wpose("lie", -45, bt, h)), (.2, wpose("lie", -45, bt, h)), (.36, wpose("situp", -45, bt, h)),
+            (.54, wpose("edge", 200, y, h)), (.62, wpose("edge", 200, y, h)), (.8, wpose("stand", 320, y, h))]
+    _motes(c, O, cam, t, a * (.3 + .7 * lt), 16, (-300, -300, 420, 400))
+    person(c, O, cam, keys_pose(keys, k), h, CREAM, a, heart=.3 + .7 * lt)
+    _box("obj", [_p(O, -350, -410, cam, 160), _p(O, 420, 440, cam)])
+
+
+def doorway(c, O, cam, k, t, a=1.):
+    """باب الدار من قريب (بلا رسم بيت): إطار بقوس من نور، الباب ينفتح والضوء الدافئ يفيض على الأرض، وأهل الدار في الضوء، والشخص يرجع ويدخل."""
+    op = ss(min(1., k * 1.7)); y = 440
+    fr = [_p(O, -210, y, cam), _p(O, -210, -200, cam), _p(O, 210, -200, cam), _p(O, 210, y, cam)]
+    apex = _p(O, 0, -390, cam)
+    if not all(fr) or not apex: return
+    s = fr[0][2]
+    def door_path(x0_, x1_, yb, yt, ya):
+        pa = skia.Path(); l_ = _p(O, x0_, yb, cam); lt_ = _p(O, x0_, yt, cam); rt_ = _p(O, x1_, yt, cam); r_ = _p(O, x1_, yb, cam); ap = _p(O, (x0_ + x1_) / 2, ya, cam)
+        pa.moveTo(*l_[:2]); pa.lineTo(*lt_[:2]); pa.quadTo(lt_[0], ap[1], ap[0], ap[1]); pa.quadTo(rt_[0], ap[1], *rt_[:2]); pa.lineTo(*r_[:2]); pa.close(); return pa
+    inner = door_path(-180, 180, y, -190, -360)
+    if op > .01:          # الضوء الدافئ في الداخل وأهل الدار
+        q = skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeLinear([fr[1][:2], fr[0][:2]], [col(255, 232, 175), col(240, 190, 110)])); q.setAlphaf(cl(a * .55 * op)); c.drawPath(inner, q)
+        c.save(); c.clipPath(inner, skia.ClipOp.kIntersect, True)
+        _fig(c, O, cam, -60, 250, 300, CREAM, a * .55 * op, face=1)
+        _fig(c, O, cam, 60, 300, 210, GOLD_L, a * .6 * op, face=-1)
+        c.restore()
+        fl = [_p(O, -180, y, cam), _p(O, 180, y, cam), _p(O, 420, y, cam, -380), _p(O, -420, y, cam, -380)]
+        if all(fl):
+            q = skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeLinear([fl[0][:2], fl[3][:2]], [col(255, 225, 160), col(255, 225, 160) & 0x00FFFFFF]))
+            q.setAlphaf(cl(.35 * a * op)); q.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, 14 * s)); c.drawPath(_poly([p[:2] for p in fl]), q)
+        c.drawCircle(fr[1][0] + (fr[2][0] - fr[1][0]) / 2, (fr[1][1] + fr[0][1]) / 2, 420 * s * op, glow(GOLD_L, .25 * a * op, 140 * s))
+    # درفة الباب: تدور للداخل (تضيق)
+    dw = 360 * (1 - op)
+    if dw > 4:
+        leaf = door_path(-180, -180 + dw, y, -190, -360)
+        lit(c, leaf, GOLD, a, s, fill=.35, rim=.85, gl=.25, width=1.5)
+        kb = _p(O, -180 + dw * .85, 120, cam)
+        if kb: c.drawCircle(kb[0], kb[1], 7 * s, glow(GOLD_L, a, 3 * s))
+    lit(c, door_path(-215, 215, y, -195, -400), GOLD, a, s, fill=0, rim=.95, gl=.45, width=3.)          # الإطار
+    lit(c, door_path(-180, 180, y, -190, -360), GOLD_L, a, s, fill=0, rim=.6, gl=0, width=1.2)
+    _motes(c, O, cam, t, a * (.4 + .6 * op), 18, (-300, -350, 300, 420), colr=col(255, 225, 160))
+    u = ss(min(1., k * 1.2))          # الشخص يقرب من الباب ويدخل في الضوء
+    _fig(c, O, cam, 40 - 20 * u, 330 - 60 * u, 420 - 120 * u, CREAM, a * (1 - .7 * max(0., k - .85) / .15), face=1)
+    _box("obj", [_p(O, -230, -410, cam), _p(O, 230, 445, cam)])
+
+
+def meal(c, O, cam, k, t, a=1.):
+    """سفرة على الأرض: صحن طعام وكأسان بين شخصين جالسين (واحد قريب وواحد مقابله أبعد)، يمدّون أيديهم للأكل."""
+    y = 440
+    cl1, cl2 = _p(O, -330, y, cam, -150), _p(O, 330, y, cam, 170)
+    if not cl1 or not cl2: return
+    reach = ss(min(1., k * 1.6))
+    def sitter(x, z, h, face, colr):
+        po = dict(POSES["sit"]); po["ha"] = (.18 + .16 * reach, -.22 + .1 * reach); po["el"] = (.09 + .08 * reach, -.3 + .04 * reach)
+        return person(c, O, cam, wpose(po, x, y, h, face), h, colr, a, face=face, z=z)
+    sitter(250, 190, 560, -1, GOLD_L)                                             # المقابل (أبعد)
+    rim_ = [_p(O, 220 * math.cos(i * math.pi / 18), y, cam, 20 + 150 * math.sin(i * math.pi / 18)) for i in range(36)]
+    if all(rim_):
+        s = rim_[0][2]; lit(c, _poly([p[:2] for p in rim_]), GOLD, a, s, fill=.22, rim=.7, gl=.3, width=1.3)
+    pl = _p(O, 0, y - 6, cam, 20)
+    if pl:
+        s = pl[2]; ov = skia.Path.Oval(skia.Rect(pl[0] - 105 * s, pl[1] - 28 * s, pl[0] + 105 * s, pl[1] + 28 * s))
+        lit(c, ov, CREAM, a, s, fill=.35, rim=.9, gl=.35, width=1.6)
+        food = skia.Path(); food.moveTo(pl[0] - 70 * s, pl[1]); food.cubicTo(pl[0] - 50 * s, pl[1] - 80 * s, pl[0] + 50 * s, pl[1] - 80 * s, pl[0] + 70 * s, pl[1]); food.close()
+        lit(c, food, GOLD_L, a, s, fill=.45, rim=.8, gl=.4, width=1.3)
+        for i in range(3):            # بخار
+            st = skia.Path(); x0_ = pl[0] + (i - 1) * 30 * s; ph = t * .9 + i
+            st.moveTo(x0_, pl[1] - 70 * s)
+            for j_ in range(1, 7): st.lineTo(x0_ + 10 * s * math.sin(ph * 2 + j_), pl[1] - 70 * s - j_ * 26 * s)
+            c.drawPath(st, _gs(CREAM, .35 * a * (.6 + .4 * math.sin(ph)), 2 * s, 1.5 * s))
+    for cx_, cz in ((-150, -40), (160, 70)):          # كأسان من زجاج
+        cp = _p(O, cx_, y - 4, cam, cz)
+        if cp:
+            s = cp[2]; cup = _poly([(cp[0] - 20 * s, cp[1] - 62 * s), (cp[0] + 20 * s, cp[1] - 62 * s), (cp[0] + 15 * s, cp[1]), (cp[0] - 15 * s, cp[1])])
+            lit(c, cup, CREAM, a, s, fill=.18, rim=.9, gl=.3, width=1.3)
+            c.drawRect(skia.Rect(cp[0] - 16 * s, cp[1] - 34 * s, cp[0] + 15 * s, cp[1] - 3 * s), P(GOLD_L, .3 * a))
+    sitter(-280, -170, 640, 1, CREAM)                                            # القريب
+    _motes(c, O, cam, t, a, 14, (-380, -200, 380, 400))
+    _box("obj", [_p(O, -400, 40, cam, -170), _p(O, 360, y, cam, 190)])
+
+
+def circle(c, O, cam, k, t, a=1.):
+    """حلقة: ناس جالسين في دائرة على الأرض حول نور يكبر في وسطها، وخيوط نور تصل قلوبهم (مجلس علم، ذكر، اجتماع)."""
+    y = 400; R = 330; g = ss(min(1., k * 1.4))
+    ring = [_p(O, 1.25 * R * math.cos(i * math.pi / 24), y, cam, 85 + 220 * math.sin(i * math.pi / 24)) for i in range(48)]
+    if not all(ring): return
+    s0 = ring[0][2]
+    lline(c, ring + ring[:1], GOLD, .5 * a, s0, 1.3, .3)
+    ctr = _p(O, 0, y, cam, 85)
+    hearts = []
+    for x, z, h in ((-250, 230, 430), (250, 230, 430), (-330, -60, 540), (330, -60, 540)):     # البعيدين ثم القريبين، كل واحد يشوف للوسط
+        face = -1 if x > 0 else 1
+        pts = person(c, O, cam, wpose("sit", x - face * 60, y, h, face), h, CREAM, a, face=face, z=z, heart=.3 + .7 * g)
+        if pts: hearts.append((pts["sh"][0] + (pts["hip"][0] - pts["sh"][0]) * .32, pts["sh"][1] + (pts["hip"][1] - pts["sh"][1]) * .32, pts["hip"][2]))
+    if ctr:
+        s = ctr[2]; cy_ = ctr[1] - 90 * s
+        _beam(c, O, cam, (0, -460), (0, y), 60, 140 + 80 * g, a * (.4 + .6 * g))
+        c.drawCircle(ctr[0], cy_, (60 + 180 * g) * s, glow(GOLD_L, .45 * a, (30 + 70 * g) * s))
+        gem(c, ctr[0], cy_, 30 * s, GOLD, a, inner=.5 + .5 * g)
+        if g > .3:
+            for hx, hy, hs in hearts:
+                lline(c, [(ctr[0], cy_), ((ctr[0] + hx) / 2, min(cy_, hy) - 40 * s), (hx, hy)], GOLD_L, .5 * a * (g - .3) / .7, hs, 1.2, .35)
+    _motes(c, O, cam, t, a, 20, (-400, -350, 400, 400))
+    _box("obj", [_p(O, -420, 100, cam, -60), _p(O, 420, y, cam, -60)])
+
+
+def read(c, O, cam, k, t, a=1.):
+    """شخص جالس يقرأ كتابًا مفتوحًا (صفحات بلا كتابة)، ونور ينزل على الكتاب ويطلع منه لقلبه."""
+    y = 470; h = 960
+    _pool(c, O, cam, 0, y, a, 420)
+    _beam(c, O, cam, (110, -470), (110, 160), 70, 160, a * .7)
+    pts = person(c, O, cam, wpose("read", -120, y, h), h, CREAM, a, heart=.4 + .6 * ss(k))
+    if not pts: return
+    hx, hy = pts["ha"][0], pts["ha"][1]; s = pts["hip"][2]
+    lp = skia.Path(); lp.moveTo(hx, hy + 8 * s); lp.cubicTo(hx - 40 * s, hy - 4 * s, hx - 80 * s, hy - 10 * s, hx - 110 * s, hy - 4 * s); lp.lineTo(hx - 104 * s, hy - 74 * s)
+    lp.cubicTo(hx - 75 * s, hy - 82 * s, hx - 35 * s, hy - 74 * s, hx, hy - 60 * s); lp.close()
+    rp = skia.Path(); rp.moveTo(hx, hy + 8 * s); rp.cubicTo(hx + 40 * s, hy - 4 * s, hx + 80 * s, hy - 10 * s, hx + 110 * s, hy - 4 * s); rp.lineTo(hx + 104 * s, hy - 74 * s)
+    rp.cubicTo(hx + 75 * s, hy - 82 * s, hx + 35 * s, hy - 74 * s, hx, hy - 60 * s); rp.close()
+    for pg in (lp, rp): lit(c, pg, CREAM, a, s, fill=.4, rim=.9, gl=.35, width=1.4)
+    for i in range(4):            # سطور بلا كتابة
+        for sd in (-1, 1): lline(c, [(hx + sd * 18 * s, hy - 50 * s + i * 12 * s), (hx + sd * 88 * s, hy - 58 * s + i * 12 * s)], GOLD, .35 * a, s, 1., 0)
+    c.drawCircle(hx, hy - 40 * s, 90 * s, glow(GOLD_L, .3 * a, 40 * s))
+    hp = (pts["sh"][0] + (pts["hip"][0] - pts["sh"][0]) * .32, pts["sh"][1] + (pts["hip"][1] - pts["sh"][1]) * .32)
+    for i in range(int(12 * min(1, k * 1.5))):      # نور من الكتاب للقلب
+        u = ((t * .7 + i / 12.) % 1.)
+        gx = hx + (hp[0] - hx) * u; gy = hy - 60 * s + (hp[1] - hy + 60 * s) * u - math.sin(u * math.pi) * 70 * s
+        c.drawCircle(gx, gy, 5 * s, glow(GOLD_L, a * (1 - u * .6), 2.5 * s))
+    _motes(c, O, cam, t, a, 16)
+    _box("obj", [_p(O, -260, -140, cam), _p(O, 240, y, cam)])
+
+
+def dua(c, O, cam, k, t, a=1.):
+    """شخص جالس يرفع يديه بالدعاء، ونور ينزل من فوق ليديه وقلبه."""
+    y = 460; h = 1000; g = ss(min(1., max(0., k - .25) / .5))
+    _pool(c, O, cam, 0, y, a, 420)
+    po = mixp(POSES["julus"], POSES["dua"], ss(min(1., k * 2.5)))
+    _beam(c, O, cam, (90, -480), (90, 0), 50 + 40 * g, 130 + 60 * g, a * (.3 + .7 * g))
+    pts = person(c, O, cam, wpose(po, -110, y, h), h, CREAM, a, heart=.3 + .7 * g)
+    if pts:               # كفّان مفتوحتان للسماء
+        s = pts["hip"][2]; hx, hy = pts["ha"][0], pts["ha"][1]
+        for dx in (-26, 30):
+            cup = skia.Path(); cup.moveTo(hx + dx * s - 44 * s, hy - 30 * s); cup.quadTo(hx + dx * s, hy + 34 * s, hx + dx * s + 44 * s, hy - 30 * s)
+            c.drawPath(cup, P(CREAM, .25 * a)); c.drawPath(cup, _gs(CREAM, .95 * a, 3. * s, 0)); c.drawPath(cup, _gs(GOLD_L, .4 * a, 10 * s, 7 * s))
+    if pts and g > 0:
+        s = pts["hip"][2]; hx, hy = pts["ha"][0], pts["ha"][1]
+        c.drawCircle(hx, hy - 20 * s, 80 * s * g, glow(GOLD_L, .45 * a * g, 30 * s))
+        for i in range(10):
+            u = ((t * .5 + i / 10.) % 1.); q = _p(O, 60 + 60 * math.sin(i * 2.1), -440 + 520 * u, cam)
+            if q: c.drawCircle(q[0], q[1], 4 * s, glow(GOLD_L, a * g * (1 - u), 2 * s))
+    _motes(c, O, cam, t, a, 14)
+    _box("obj", [_p(O, -260, -200, cam), _p(O, 240, y, cam)])
+
+
+def phone_scene(c, O, cam, k, t, a=1.):
+    """شخص (نفس شخص العينة 4) منحني على هاتفه، ضوء بارد على وجهه، وإشعارات وشاشات صغيرة تدور حوله وتكثر."""
+    y = 450; h = 760
+    _pool(c, O, cam, 0, y, a, 380, colr=COLD)
+    hand = _fig(c, O, cam, -20, y - .6 * h, h, CREAM, a, bow=.6, phone=1., face=1)
+    pr = hand[1] if hand else None
+    if not hand or not hand[0]: return
+    hx, hy = hand[0]; s = pr[2]
+    phone_icon(c, hx, hy - 10 * s, 20 * s, 34 * s, a, k)
+    c.drawCircle(hx, hy - 120 * s, 150 * s, glow(COLD, .3 * a, 60 * s))
+    n = 3 + int(9 * k)
+    for i in range(n):          # شاشات صغيرة باردة تدور
+        ang = i * 2.4 + t * (.5 + .1 * (i % 3)); rr = (220 + 30 * (i % 4)) * s
+        x, yy = hx + math.cos(ang) * rr, hy - 120 * s + math.sin(ang) * rr * .8
+        sc = skia.Path.RRect(skia.RRect.MakeRectXY(skia.Rect(x - 16 * s, yy - 26 * s, x + 16 * s, yy + 26 * s), 6 * s, 6 * s))
+        lit(c, sc, COLD, .8 * a, s, fill=.3, rim=.8, gl=.35, width=1.2)
+        c.drawCircle(x + 12 * s, yy - 22 * s, 4 * s, P(col(200, 235, 255), a))
+    _box("obj", [_p(O, -260, -330, cam), _p(O, 260, y, cam)])
+
+
+def clock(c, O, cam, k, t, a=1.):
+    """ساعة كبيرة من نور عقاربها تدور بسرعة وتترك أثرًا: الوقت يمرّ."""
+    ce = _p(O, 0, -40, cam)
+    if not ce: return
+    s = ce[2]; R = 330 * s
+    c.drawCircle(ce[0], ce[1], R * 1.15, glow(GOLD, .18 * a, 80 * s))
+    face_ = skia.Path.Circle(ce[0], ce[1], R)
+    lit(c, face_, GREEN_D | 0xFF000000, a, s, fill=.0, rim=0, gl=0)
+    q = skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeRadial((ce[0], ce[1]), R, [col(20, 80, 64), col(6, 30, 24)])); q.setAlphaf(cl(.55 * a)); c.drawPath(face_, q)
+    lit(c, face_, GOLD, a, s, fill=0, rim=.95, gl=.45, width=3)
+    lit(c, skia.Path.Circle(ce[0], ce[1], R * .9), GOLD_L, a, s, fill=0, rim=.45, gl=0, width=1.2)
+    for i in range(60):
+        an = i * math.pi / 30; big = i % 5 == 0
+        r0 = R * (.8 if big else .85)
+        c.drawLine(ce[0] + math.cos(an) * r0, ce[1] + math.sin(an) * r0, ce[0] + math.cos(an) * R * .88, ce[1] + math.sin(an) * R * .88, _gs(GOLD_L, a * (.9 if big else .4), (3.5 if big else 1.4) * s, 0))
+    mn = -math.pi / 2 + k * 10 * math.pi + t * .2; hr = -math.pi / 2 + k * math.pi * .9
+    trail = skia.Path(); trail.addArc(skia.Rect(ce[0] - R * .7, ce[1] - R * .7, ce[0] + R * .7, ce[1] + R * .7), math.degrees(mn) - 70, 70)
+    c.drawPath(trail, _gs(GOLD_L, .35 * a, 16 * s, 10 * s))
+    for an, L, wd in ((mn, .74, 5), (hr, .5, 9)):
+        c.drawLine(ce[0], ce[1], ce[0] + math.cos(an) * R * L, ce[1] + math.sin(an) * R * L, _gs(CREAM, .4 * a, wd * 3 * s, wd * 2 * s))
+        c.drawLine(ce[0], ce[1], ce[0] + math.cos(an) * R * L, ce[1] + math.sin(an) * R * L, _gs(CREAM, a, wd * s, 0))
+    gem(c, ce[0], ce[1], 22 * s, GOLD, a, inner=.7)
+    _motes(c, O, cam, t, a, 18, colr=GOLD_L)
+    _box("obj", [(ce[0] - R, ce[1] - R), (ce[0] + R, ce[1] + R)])
 
 
 DRAW.update({"meal": meal, "circle": circle, "read": read, "dua": dua, "pray": pray, "phone_scene": phone_scene,

@@ -13,7 +13,7 @@ BRAND = json.load(open(os.path.join(os.path.dirname(HERE), "config.json"))).get(
 
 W, H = 1080, 1920; FPS = 30; SH = 1300                    # الصورة فوق صندوق الكتابة
 work, OUT = sys.argv[1], sys.argv[2]; os.makedirs(OUT, exist_ok=True)
-STILLS = "--stills" in sys.argv; CLIP = sys.argv[sys.argv.index("--clip") + 1: sys.argv.index("--clip") + 3] if "--clip" in sys.argv else None
+STILLS = "--stills" in sys.argv; NOCAP = "--nocap" in sys.argv; CLIP = sys.argv[sys.argv.index("--clip") + 1: sys.argv.index("--clip") + 3] if "--clip" in sys.argv else None
 st = json.load(open(os.path.join(work, "story.json"))); SB = json.load(open(os.path.join(work, "storyboard.json")))
 WORDS = [w for s in st["sentences"] for w in s["words"]]; VOICE_END = st["durationMs"] / 1000.
 HOLD, OUTRO = 1.3, 1.6
@@ -127,7 +127,7 @@ def camera(t):
     if sh:
         cur = framing(SHOT[sh[-1]["meaning"]], t); prev = framing(SHOT[sh[-2]["meaning"]], t) if len(sh) > 1 else (cur if sh[0]["t"] < .6 else framing("medium", t))   # أول لقطة من أول ثانية: بلا سفر
         if abs(cur[0] - prev[0]) > 1000:      # بين أماكن بعيدة: قطع مع دفعة للأمام (لا سفر في فضاء فارغ)
-            pos = cur + np.array([0., 0., 260. * (1 - ss((t - sh[-1]["t"]) / .7))])
+            pos = cur + np.array([0., 0., 180. * (1 - ss((t - sh[-1]["t"]) / .7))])
         else:
             e = spring((t - sh[-1]["t"]) / .9); pos = prev + (cur - prev) * e
     else: pos = framing("medium", t)
@@ -569,7 +569,7 @@ def render_at(t, captions=True):
     c = surf.getCanvas(); c.clear(0xFF000000)
     c.save(); c.clipRect(skia.Rect(0, 0, W, SH)); draw_world(c, min(t, VOICE_END + HOLD)); c.restore()
     chrome(c)
-    if captions: caption(c, t)
+    if captions and not NOCAP: caption(c, t)
     if t > END - OUTRO: outro(c, t)
     return surf.makeImageSnapshot()
 
