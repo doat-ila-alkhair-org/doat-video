@@ -124,7 +124,7 @@ def camera(t):
     md, k, b = mode(t)
     sh = [x for x in BEATS if x["t"] <= t and x["meaning"] in SHOT]
     if sh:
-        cur = framing(SHOT[sh[-1]["meaning"]], t); prev = framing(SHOT[sh[-2]["meaning"]], t) if len(sh) > 1 else framing("medium", t)
+        cur = framing(SHOT[sh[-1]["meaning"]], t); prev = framing(SHOT[sh[-2]["meaning"]], t) if len(sh) > 1 else (cur if sh[0]["t"] < .6 else framing("medium", t))   # أول لقطة من أول ثانية: بلا سفر
         e = spring((t - sh[-1]["t"]) / .9); pos = prev + (cur - prev) * e
     else: pos = framing("medium", t)
     cx, cy, cz = pos; cz += 60 * math.sin(t * .2)
@@ -297,9 +297,9 @@ def outside(c, t, cam, S):
                                         phone=S["distract"] if DISTRACT == "phones" else 0., kneel=S["kneel"], arm=S["embrace"])
     if pc and S["child_a"] > 0 and not SOLO: figure(c, pc[0], pc[1], FIG_C * pc[2], GOLD_L, S["child_a"] * fig_a * (.6 + .4 * (1 - S["dim"])), bow=.7 * S["dim"], face=-1,
                                        reach=S["reach"] * (1 - S["dim"]), lean=.3 * S["reach"] * (1 - S["dim"]))
-    if pp and pc and S["embrace"] > 0 and not SOLO: embrace_arm(c, pp, pc, S["embrace"] * fig_a)
+    if pp and pc and S["embrace"] > 0 and not SOLO and S["parent_a"] > .05: embrace_arm(c, pp, pc, S["embrace"] * fig_a)
     # الخيط: يُرسم كخط فقط (لا تعبئة)، يشدّ ويرتعش ويكاد ينقطع
-    if pc and pp and S["thread"] > 0 and not SOLO:
+    if pc and pp and S["thread"] > 0 and not SOLO and S["parent_a"] > .05:
         strain = S["strain"]
         mx, my = (pc[0] + pp[0]) / 2, (pc[1] + pp[1]) / 2 + (60 - 55 * strain) * pc[2]
         vib = strain * 10 * pc[2] * math.sin(t * 38)
@@ -367,6 +367,7 @@ def outside(c, t, cam, S):
         if not ms: continue
         po = proj(o, cam)
         if not po or not (-1400 < po[0] < W + 1400): continue
+        STN.QA = QA if (QA is not None and 0 < po[0] < W) else None          # نفحص المحطة اللي الكاميرا واقفة عندها فقط
         lb = ms[-1]; k_ = cl((t - lb["t"]) / max(2.5, min(5., lb["t1"] - lb["t"])))
         if nm == "door": STN.door(c, o, cam, k_, t, closing=lb["meaning"] == "door_close")
         else: STN.DRAW[nm](c, o, cam, k_, t)
@@ -417,6 +418,8 @@ def inside(c, t, S, a=1.):
 def state(t):
     S = {}
     S["child_a"] = .65 + .35 * ss(prog("appear", t, "b", 1.2)); S["parent_a"] = ss(prog("appear", t, "a", 1.2))
+    fa = next((b_ for b_ in BEATS if "a" in (b_.get("subject"), b_.get("target")) and b_["meaning"] not in STATIONS), None)   # الشخص يظهر أول ما يدخل القصة، حتى بلا «appear»
+    if fa and t >= fa["t"]: S["parent_a"] = max(S["parent_a"], ss((t - fa["t"]) / 1.2))
     if SOLO: S["parent_a"] = .65 + .35 * S["parent_a"]   # نور الولد يبان من أول إطار
     S["figs"] = 1.
     th_ = since("thin", None, t); dm = since("dim", "b", t); bf = since("break_free", None, t); pu = since("pulse", None, t)
@@ -530,7 +533,7 @@ def caption(c, t):
             x -= wd + sp
         y += size * 1.4
 
-HEAD = PLEX6.blob(BRAND.get("channel", ""), 36); _lt = digits(re.sub(r"[.·:;]", "", st["lesson"])).strip()
+HEAD = PLEX6.blob(BRAND.get("channel", ""), 36); _lt = re.sub(r"\s+", " ", digits(re.sub(r"[^\u0600-\u06FF0-9\s،]", " ", st["lesson"]))).strip()   # ما لا يوجد في الخط (شرطات، أقواس) يُحذف
 SUB = PLEX6.blob((_lt if _lt.startswith("درس") else "من درس " + _lt)[:44], 28); SHEIKH = PLEX6.blob(st["sheikh"][:40], 28)
 def chrome(c):
     c.drawRect(skia.Rect(0, SH, W, H), P(GREEN_D))
