@@ -1,0 +1,127 @@
+# عينة «فيديو المعنى» للمراجعة فقط: لا إصدار، لا موقع، لا Telegram، لا شيخ.
+# النتيجة مشفّرة بمفتاح المراجعة العام (samples/review-key.pub.pem) في فرع compare-out، فلا يراها أحد قبل الموافقة.
+name: groq-compare
+on:
+  push:
+    branches: [meaning]
+    paths: [samples/compare.json]
+  workflow_dispatch:
+permissions:
+  contents: write
+  models: read
+concurrency:
+  group: groq-compare
+  cancel-in-progress: true
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: .github/workflows/meaning-sample.yml
+      - name: الأدوات
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg libegl1 >/dev/null
+          pip install -q --disable-pip-version-check skia-python uharfbuzz numpy faster-whisper opencv-python-headless==4.10.0.84
+          pip install -q --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q --disable-pip-version-check diffusers transformers accelerate
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-models-v2
+      - name: DeepFilterNet (تنظيف خفيف)
+        continue-on-error: true
+        run: |
+          f="$RUNNER_TEMP/deep-filter"
+          curl -fsSL --retry 3 -o "$f" https://github.com/Rikorose/DeepFilterNet/releases/download/v0.5.6/deep-filter-0.5.6-x86_64-unknown-linux-musl
+          echo "70775e251eee44c0f2451a1e833326cf8bcbbe304d3e7cd12851e6fce72ef7da  $f" | sha256sum -c -
+          chmod +x "$f"; echo "DOAT_DEEP_FILTER=$f" >> "$GITHUB_ENV"
+      - name: المفاتيح الموجودة (أسماء فقط)
+        run: |
+          if [ -n "$GEMINI_API_KEY" ]; then echo "Gemini: موجود"; else echo "Gemini: غير موجود"; fi
+          if [ -n "$HF_TOKEN" ]; then echo "HF: موجود"; else echo "HF: غير موجود"; fi
+          if [ -n "$GROQ_API_KEY" ]; then echo "Groq: موجود"; else echo "Groq: غير موجود"; fi
+      - name: الغرف الست
+        id: make
+        continue-on-error: true
+        timeout-minutes: 345
+        run: |
+          export PYTHONUNBUFFERED=1
+          # run.json: مهمة واحدة، أو "jobs": عدة مهام في نفس التشغيل (كل واحدة في work_N و out_N)
+          N=$(python3 -c "import json;d=json.load(open('samples/compare.json'));print(len(d.get('jobs',[d])))")
+          for i in $(seq 0 $((N-1))); do
+            J=$(python3 -c "import json,sys;d=json.load(open('samples/compare.json'));print(json.dumps(d.get('jobs',[d])[$i]))")
+            g(){ python3 -c "import json,sys;print(json.loads(sys.argv[1]).get(sys.argv[2],sys.argv[3]))" "$J" "$1" "$2"; }
+            CID=$(g contentId auto); IID=$(g itemId auto); MODE=$(g mode meaning); STAGE=$(g stage full); SEED=$(g seed "")
+            export DOAT_STYLE=$(g style ""); export COMPARE_WRITERS=$(g writers ""); export STORY_KEEP=$(g keep ""); export STORY_FIX=$(g fix "")
+            W=work; O=out; [ "$N" -gt 1 ] && W=work_$i && O=out_$i
+            if [ -n "$SEED" ] && [ -d "$SEED" ]; then mkdir -p $W && cp "$SEED"/* $W/; fi
+            echo "=== مهمة $i: $MODE $STAGE $CID ==="
+            if [ "$MODE" = "motion" ]; then
+              ./make_motion.sh "$CID" "$IID" $W $O "$STAGE" 2>&1 | tee -a out-log.txt; RC=${PIPESTATUS[0]}
+              if [ "$RC" = "5" ] && [ "$(g wait_for_quota "")" = "1" ]; then
+                # الحصة اليومية للنموذج الجيد انتهت: نستنى تجددها (منتصف الليل بتوقيت المحيط الهادئ ≈ 08:00 UTC) ونعاود نفس الدرس
+                S=$(python3 -c "import datetime as d;n=d.datetime.utcnow();r=n.replace(hour=8,minute=5,second=0,microsecond=0);r=r if r>n else r+d.timedelta(days=1);print(min(int((r-n).total_seconds()),19800))")
+                echo "ننتظر تجدد الحصة: $S ث" | tee -a out-log.txt; sleep "$S"
+                ./make_motion.sh "$CID" "$IID" $W $O "$STAGE" 2>&1 | tee -a out-log.txt || true
+              fi
+            elif [ "$MODE" = "compare" ]; then ./make_compare.sh "$CID" "$IID" $W $O 2>&1 | tee -a out-log.txt || true
+            elif [ "$MODE" = "story" ]; then ./make_story.sh "$CID" "$IID" $W $O "$STAGE" 2>&1 | tee -a out-log.txt || true
+            else ./make_meaning.sh "$CID" "$IID" $W $O 2>&1 | tee -a out-log.txt || true; fi
+          done
+      - name: فحص Groq (موجود أو لا، ونداء صغير لكل نموذج؛ المفتاح لا يُطبع)
+        if: always()
+        run: |
+          python3 - <<'PY3' | tee -a out-log.txt
+          import os, sys, time
+          sys.path.insert(0, "rooms")
+          print("GROQ_API_KEY:", "موجود" if os.environ.get("GROQ_API_KEY") else "غير موجود")
+          if os.environ.get("GROQ_API_KEY"):
+              from llm import _groq_text
+              for m in ("openai/gpt-oss-120b", "qwen/qwen3.8-27b"):
+                  try: t, who = _groq_text("Reply with JSON only.", 'Return {"ok": true}', m); print(m, "يخدم:", t[:40])
+                  except Exception as e: print(m, "لا:", str(e)[:200])
+                  time.sleep(3)
+          PY3
+      - name: تشفير النتيجة ووضعها في compare-out
+        if: always()
+        run: |
+          mkdir -p pack
+          cp -r out pack/ 2>/dev/null || true
+          for d in work work_*; do [ -d "$d" ] || continue; t=pack/$d; [ "$d" = work ] && t=pack; mkdir -p $t
+            for f in lesson.json choice.json story.json scenes.json scenario.json voice.wav storyboard.json storyboard_failed.json metrics.json usage.jsonl idea.json discover.json times.txt queued.json; do cp "$d/$f" $t/ 2>/dev/null || true; done
+            cp $d/sb_*.json $d/usage_*.jsonl $t/ 2>/dev/null || true; done
+          for d in out_*; do [ -d "$d" ] && cp -r "$d" pack/; done
+          cp state/ideas.json pack/ 2>/dev/null || true
+          cp -r work/scenes pack/ 2>/dev/null || true
+          cp out-log.txt pack/ 2>/dev/null || true
+          tar czf pack.tgz pack
+          openssl rand -out k.bin 32
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in pack.tgz -out pack.enc -pass file:k.bin
+          openssl pkeyutl -encrypt -pubin -inkey samples/review-key.pub.pem -pkeyopt rsa_padding_mode:oaep -in k.bin -out k.enc
+          rm -f k.bin
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          d=$(mktemp -d); cp pack.enc k.enc "$d"/
+          python3 - "$d/status.txt" <<'PY2'
+          import json, os, sys
+          def j(p):
+              try: return json.load(open(p))
+              except Exception: return {}
+          ch, sc, rv = j("work/choice.json"), j("work/scenes.json"), j("out/review.json")
+          st = {"run": os.environ.get("GITHUB_RUN_ID"), "text": ch.get("provider"), "images": [m and m.get("provider") for m in sc.get("scenes", [])],
+                "review_ok": rv.get("ok"), "geminiKey": bool(os.environ.get("GEMINI_API_KEY")), "hfToken": bool(os.environ.get("HF_TOKEN")),
+                "providerLog": [l[:160] for l in (ch.get("log", []) + sc.get("log", []))][-12:]}
+          open(sys.argv[1], "w").write(json.dumps(st, ensure_ascii=False, indent=1))
+          PY2
+          cd "$d" && git init -q && git checkout -q -b compare-out && git add . && git commit -q -m "عينة مشفرة (للمراجعة فقط) ${{ github.run_id }}"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git" compare-out

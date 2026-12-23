@@ -1,0 +1,9 @@
+{
+ "try": 1,
+ "note": "مقارنة الكتّاب، جهة Groq فقط (Gemini بعد التجربة الكاملة). لا فيديو.",
+ "contentId": "nOkuyxW2QRHYsxRoTCtH2A",
+ "itemId": "ZaEuKyq-v8grINR_98zDpw",
+ "mode": "compare",
+ "seed": "samples/seed-motion",
+ "writers": "groq:openai/gpt-oss-120b groq:qwen/qwen3.8-27b"
+}

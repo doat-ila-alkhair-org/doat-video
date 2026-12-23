@@ -7,7 +7,7 @@ python3 rooms/listen.py "$CID" "$IID" "$WORK" || exit 1
 [ -f "$WORK/choice.json" ] || python3 rooms/motion/storyboard.py "$WORK" choose || exit 1
 python3 rooms/script.py "$WORK" || exit 1
 rm -f "$WORK/storyboard.json"
-for P in "gemini" "groq:openai/gpt-oss-120b" "groq:qwen/qwen3.8-27b"; do
+for P in ${COMPARE_WRITERS:-gemini groq:openai/gpt-oss-120b groq:qwen/qwen3.8-27b}; do
   N=$(echo "$P" | tr ':/' '__'); echo "=== الكاتب: $P ==="
   if [ "$P" != "gemini" ] && [ -z "${GROQ_API_KEY:-}" ]; then echo "لا مفتاح Groq: نتجاوز"; continue; fi
   PROV=""; [ "$P" != "gemini" ] && PROV="$P"
