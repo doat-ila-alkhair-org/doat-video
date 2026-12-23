@@ -30,7 +30,7 @@ for path in ("/", "/lessons", "/contents", "/durus"):
         html = get(SITE + path, binary=True, timeout=60).decode("utf8", "ignore"); n0 = len(ids)
         ids += IDRE.findall(html); tried.append([path, "ok", len(ids) - n0])
     except Exception as e: tried.append([path, str(e)[:80]])
-seen, picks = set(), []
+seen, picks, later = set(), [], []
 for cid in ids:
     if cid in seen or cid in recent: continue
     seen.add(cid)
@@ -40,9 +40,12 @@ for cid in ids:
     c, mat = m.get("content", {}), m.get("material", {})
     nb = len([b for b in mat.get("benefit", []) if b.get("startMs") is not None]); ns = len(mat.get("segment", []))
     tried.append([cid, c.get("visibility"), c.get("kind"), ns, nb])
+    seerah = re.search(r"السيرة|السيره|غزوة|غزوه|الصحابة|الصحابه|سيرة", c.get("title", ""))   # دروس السيرة تحكي عن النبي ﷺ والصحابة: آخر خيار
+    if c.get("visibility") == "public" and c.get("kind") != "council" and ns > 50 and nb >= 3 and seerah: later.append(cid); continue
     if c.get("visibility") == "public" and c.get("kind") != "council" and ns > 50 and nb >= 3:
         picks.append(cid)
         if len(picks) >= 3: break
+picks = (picks + later)[:3]
 json.dump({"tried": tried, "picks": picks, "found": len(seen)}, open(os.path.join(work, "discover.json"), "w"), ensure_ascii=False, indent=1)
 if not picks: sys.exit("لم نجد درسًا عامًا جديدًا")
 print("\n".join(picks))

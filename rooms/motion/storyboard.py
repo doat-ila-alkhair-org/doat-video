@@ -96,6 +96,11 @@ def validate(sb):
     if inside: E.append("the camera stays inside the heart at the end: come out with pull_out, guard or hold")
     if beats and beats[-1].get("meaning") not in ENDS: E.append(f"end on one of {sorted(ENDS)}")
     if len({b.get("meaning") for b in beats}) < 6: E.append("use at least 6 different meanings so the picture keeps changing")
+    from collections import Counter
+    for m_, n_ in Counter(b.get("meaning") for b in beats).items():
+        if n_ > 3: E.append(f"'{m_}' is used {n_} times: at most 3, so the picture keeps changing")
+    for i in range(1, len(beats)):
+        if beats[i].get("meaning") == beats[i - 1].get("meaning"): E.append(f"beat {i}: same meaning as the beat before ('{beats[i].get('meaning')}'): change the picture")
     kw = sb.get("keywords") or []
     if not 3 <= len(kw) <= 12: E.append("give 3 to 12 keywords")
     for w in kw:

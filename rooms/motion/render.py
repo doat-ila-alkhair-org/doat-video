@@ -237,7 +237,7 @@ def tree(c, cam, base, grow, wither, t):
     if grow <= 0: return
     n = len(TREE)
     for i, it in enumerate(TREE):
-        k = cl(grow * 1.4 - _dep(it) / 7 * 1.1 + .15)
+        k = cl(grow * 7.5 - (_dep(it) - 1))          # كل طبقة تبدأ لما تكمل اللي قبلها: لا أغصان معلّقة في الهواء
         if k <= 0: continue
         if it[0] == "br":
             _, x1, y1, x2, y2, d = it
@@ -324,7 +324,7 @@ def outside(c, t, cam, S):
             c.drawCircle(fx_, fy_ - hP * .12, hP * .14, glow(COLD, .35 * S["distract"], hP * .06))
             phone_icon(c, fx_, fy_, hP * .028, hP * .048, S["distract"], 1.)
     if S["grow"] > 0 or S["seed"] > 0:     # الشجرة بين الشخصين أو في الوسط
-        base = np.array([HP[0] + 330, HP[1] + FIG_P * .55, 220.]) if SOLO else np.array([(HP[0] + HC[0]) / 2 + 40, HC[1] + FIG_C * .6, 60.])
+        base = np.array([HP[0] + 300, HP[1] + FIG_P * .55, 420.]) if SOLO else np.array([(HP[0] + HC[0]) / 2 + 40, HC[1] + FIG_C * .6, 60.])
         if S["seed"] > 0 and S["grow"] <= 0:
             pb = proj(base, cam)
             if pb: c.drawCircle(pb[0], pb[1], 14 * pb[2] * S["seed"], P(GOLD_L)); c.drawCircle(pb[0], pb[1], 40 * pb[2], glow(GOLD_L, .5 * S["seed"], 16 * pb[2]))
