@@ -35,7 +35,7 @@ CHOOSE_SYS = """أنت مخرج فيديو دعوي قصير (30 إلى 45 ثا�
 
 if step == "choose":
     from passage import choose
-    used = [i.get("benefitId") for i in IDEAS if i.get("contentId") == L["contentId"] and i.get("benefitId")]
+    used = [i.get("benefitId") for i in IDEAS if i.get("contentId") == L["contentId"] and i.get("benefitId")] + [x for x in os.environ.get("CHOOSE_AVOID", "").split(",") if x]
     for k in range(4):     # مقطع يحكي قصة صحابي أو نبي أو ملائكة: لا يُرسم ولو بلا وجه، نختار فائدة أخرى
         CH = choose(work, L, CHOOSE_SYS, avoid=used, prefer_not=NO_DRAW)
         q = " ".join(CH["sentences"][0]["words"])
@@ -158,6 +158,18 @@ Return JSON only."""
 
 GLOSS = (', "gloss": [{"phrase": "a phrase of the quote, copied", "msa": "the same phrase in Modern Standard Arabic", "meaning_en": "its meaning in English"}]'
          ' (cover the whole quote, phrase by phrase; this shows how well you understood the Algerian dialect)') if os.environ.get("SB_GLOSS") else ""
+MECH = re.compile(r"keyword '|use 8 to 18 beats|same meaning as the beat before|is used \d+ times|'at' must|leave the end of the quote empty|more than 14 words without|subject must be|give 3 to 12 keywords|'shows' is empty")
+def mechanical(errs): return bool(errs) and len(errs) <= 2 and all(MECH.search(e) for e in errs)
+
+
+def repair(prev, errs):
+    """إصلاح فقط: نفس السيناريو، تُصلح الأخطاء الآلية المذكورة وحدها (قواعد المعنى ومنع التصوير لا تُصلح هكذا)."""
+    return f"""Quote (Arabic, the sheikh's words): {quote}
+Your storyboard below is almost right. Fix ONLY these mechanical problems and return the whole storyboard as JSON, changing nothing else:
+{chr(10).join("- " + e for e in errs)}
+Storyboard: {prev}"""
+
+
 def user(prev="", errs=None):
     return f"""Quote (Arabic, the sheikh's words): {quote}
 Meaning of the benefit: {meaning}
@@ -170,9 +182,11 @@ JSON format:
  "keywords": ["..."]{GLOSS}}}"""
 
 
-calls, t0, best, errs, prev = 0, time.time(), None, None, ""; per_try = []
+calls, t0, best, errs, prev = 0, time.time(), None, None, ""; per_try = []; repairs = 0; passed_by_repair = False
 for k in range(TRIES):
-    res, who = ask_json(SYS, user(prev, errs), tier="best", provider=os.environ.get("SB_PROVIDER") or None); calls += 1
+    rep_mode = mechanical(errs) if errs is not None else False
+    if rep_mode: repairs += 1
+    res, who = ask_json(SYS, repair(prev, errs) if rep_mode else user(prev, errs), tier="best", provider=os.environ.get("SB_PROVIDER") or None); calls += 1
     if who == "QUOTA_OUT":       # الحصة اليومية للنموذج الجيد انتهت: الدرس يستنى الغد، لا نكتب بنموذج أضعف
         json.dump({"queued": True, "reason": "best model daily quota used up; resets at midnight Pacific", "calls": calls}, open(os.path.join(work, "queued.json"), "w"))
         sys.exit(5)
@@ -181,8 +195,8 @@ for k in range(TRIES):
     print(f"محاولة {k + 1}: {len(errs)} ملاحظة", flush=True); per_try.append(len(errs))
     for e in errs[:8]: print("   -", e, flush=True)
     if best is None or len(errs) < best[0]: best = (len(errs), res)
-    if not errs: break
-rep = {"calls": calls, "sec": round(time.time() - t0), "errors": errs, "per_try": per_try, "log": LOG[-8:]}
+    if not errs: passed_by_repair = rep_mode; break
+rep = {"calls": calls, "sec": round(time.time() - t0), "errors": errs, "per_try": per_try, "repairs": repairs, "passed_by_repair": passed_by_repair, "log": LOG[-8:]}
 if not best or best[0]:
     json.dump({"ok": False, **rep, "best": best[1] if best else None}, open(os.path.join(work, os.environ.get("SB_OUT", "storyboard.json").replace(".json", "_failed.json")), "w"), ensure_ascii=False, indent=1)
     sys.exit("لا سيناريو يمر من المدقق: لا فيديو (سُجّل الفشل)")

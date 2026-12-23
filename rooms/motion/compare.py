@@ -18,11 +18,13 @@ for f in sorted(glob.glob(os.path.join(work, "sb_*.json"))):
                  "cast": (sb or {}).get("cast"), "distraction": (sb or {}).get("distraction"), "beats": len(beats),
                  "pictures": len({GROUP.get(b.get("meaning")) for b in beats if b.get("meaning") in GROUP}),
                  "meanings": [b.get("meaning") for b in beats], "shows": [b.get("at", "") + " → " + b.get("meaning", "") + ": " + b.get("shows", "")[:120] for b in beats]})
-    gloss[key] = (sb or {}).get("gloss", [])
+    gp = os.path.join(work, f"gloss_{key}.json")
+    gloss[key] = json.load(open(gp)).get("gloss", []) if os.path.exists(gp) else (sb or {}).get("gloss", [])
+    rows[-1]["repairs"] = wr.get("repairs"); rows[-1]["passed_by_repair"] = wr.get("passed_by_repair")
 json.dump({"rows": rows, "gloss": gloss}, open(os.path.join(out, "compare.json"), "w"), ensure_ascii=False, indent=1)
 md = ["# مقارنة كتّاب السيناريو على نفس المقطع", ""]
 for r in rows:
-    md += [f"## {r['writer']}", f"- المدقق: {'نجح' if r['passed'] else 'فشل'} | محاولات: {r['tries']} | أخطاء كل محاولة: {r['errors_per_try']}",
+    md += [f"## {r['writer']}", f"- المدقق: {'نجح' if r['passed'] else 'فشل'}{' (بعد إصلاح)' if r.get('passed_by_repair') else ''} | محاولات: {r['tries']} | منها إصلاح: {r.get('repairs')} | أخطاء كل محاولة: {r['errors_per_try']}",
            f"- نداءات ناجحة: {r['calls_ok']} | 429: {r['calls_429']} | رموز: {r['tokens']} | ثواني: {r['sec']}",
            f"- الفكرة: {r['idea']} | الأشخاص: {r['cast']} | الجذب: {r['distraction']} | صور مختلفة: {r['pictures']}"]
     md += ["- " + x for x in r["shows"]]

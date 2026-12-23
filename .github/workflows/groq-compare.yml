@@ -62,7 +62,7 @@ jobs:
             J=$(python3 -c "import json,sys;d=json.load(open('samples/compare.json'));print(json.dumps(d.get('jobs',[d])[$i]))")
             g(){ python3 -c "import json,sys;print(json.loads(sys.argv[1]).get(sys.argv[2],sys.argv[3]))" "$J" "$1" "$2"; }
             CID=$(g contentId auto); IID=$(g itemId auto); MODE=$(g mode meaning); STAGE=$(g stage full); SEED=$(g seed "")
-            export DOAT_STYLE=$(g style ""); export COMPARE_WRITERS=$(g writers ""); export STORY_KEEP=$(g keep ""); export STORY_FIX=$(g fix "")
+            export DOAT_STYLE=$(g style ""); export COMPARE_WRITERS=$(g writers ""); export CHOOSE_AVOID=$(g avoid ""); export STORY_KEEP=$(g keep ""); export STORY_FIX=$(g fix "")
             W=work; O=out; [ "$N" -gt 1 ] && W=work_$i && O=out_$i
             if [ -n "$SEED" ] && [ -d "$SEED" ]; then mkdir -p $W && cp "$SEED"/* $W/; fi
             echo "=== مهمة $i: $MODE $STAGE $CID ==="
