@@ -19,7 +19,7 @@ LESSONS = open(os.path.join(HERE, "LESSONS.md")).read()
 TRIES = int(os.environ.get("SB_TRIES", "6"))
 _ND = ["النبي", "الرسول", "رسول الله", "صلى الله عليه", "الصحابة", "الصحابي", "صحابي", "رضي الله", "نبينا", "عليه السلام", "الملائكة", "ملائكة",
        "الأنبياء", "جبريل", "قال رسول", "سمعت رسول", "يا أيها الناس إن", "حدثنا", "أخبرنا", "حدثني", "عن أبي", "عن عبد الله", "روي عن",
-       "في الحديث", "في حديث", "يقول صلى"]
+       "في الحديث", "في حديث", "يقول صلى", "فرعون", "النمرود", "قارون", "هامان", "إبليس", "أبو جهل", "أبو لهب"]   # شخصيات قصص الأنبياء: نتركها
 NO_DRAW = re.compile("|".join(re.escape(norm_text(x)) for x in _ND) + r"|(?:^| )(?:ال)?نبي(?: |$)")
 # مقطع فيه كلام النبي ﷺ أو صحابي أو قصته، أو ذكر نبي أو ملَك: لا يُرسم فيه شخص، فنتركه (عند الشك نتركه)
 NEG = [("لا", "يجوز"), ("لا", "يحل"), ("لا", "ينبغي")]; NEG1 = {"حرام", "محرم", "نهي", "نهانا", "اياك", "احذر", "احذروا", "يحرم", "تحريم"}
@@ -29,7 +29,7 @@ CHOOSE_SYS = """أنت مخرج فيديو دعوي قصير (30 إلى 45 ثا�
 خيوط نور تربط الناس، أشياء تجرّ الإنسان (هواتف، مال، ظلال)، دخول الكاميرا إلى القلب، بذرة نور تنبت شجرة، حلقة نور تحمي.
 اختر فائدة واحدة من الدرس يُرسم معناها بهذه اللغة، فيها قبل وبعد واضح، وفيها كلام الشيخ نفسه يشرحها (ليس إعلانًا ولا تنظيمًا).
 رتّب بهذا الميزان: (١) كل جملة في المقطع لها صورة تبيّن معناها، (٢) فيها تحوّل يُرى (من ظلمة إلى نور، من بُعد إلى قرب، من بذرة إلى شجرة)،
-(٣) لا تقوم على حكم فقهي مجرد أو أسماء أو أسانيد أو مواسم.
+(٣) لا تقوم على حكم فقهي مجرد أو أسماء أو أسانيد أو مواسم، ولا على خبر تاريخي أو مسألة عقدية نظرية: نريد ما يفعله المستمع اليوم أو يغيّره في قلبه (action_today).
 لا تختر ما لا يُرسم إلا بتصوير النبي ﷺ أو الصحابة أو الأنبياء أو الملائكة.
 المقطع يكون شرح الشيخ بكلامه هو (kind = explanation)، لا نص حديث على لسان النبي ﷺ ولا حكاية عن النبي ﷺ أو صحابي: الشخص المرسوم قد يُفهم أنه هو.
 ثم انقل من التفريغ مقطعًا متصلًا من كلام الشيخ يشرح هذه الفائدة، حرفيًا كما هو، مدته بين 30 و45 ثانية (مدة كل مقطع مكتوبة بجانب رقمه: [رقم | ثوانٍ]).
@@ -41,8 +41,8 @@ if step == "choose":
     for k in range(4):     # مقطع يحكي قصة صحابي أو نبي أو ملائكة: لا يُرسم ولو بلا وجه، نختار فائدة أخرى
         CH = choose(work, L, CHOOSE_SYS, avoid=used, prefer_not=NO_DRAW)
         q = " ".join(CH["sentences"][0]["words"])
-        if not NO_DRAW.search(norm_text(q)) and CH.get("kind", "explanation") == "explanation": sys.exit(0)
-        print("المقطع يحكي عن من لا يُرسم: نختار فائدة أخرى", flush=True)
+        if not NO_DRAW.search(norm_text(q)) and CH.get("kind", "explanation") == "explanation" and len(CH.get("action_today", "")) > 8: sys.exit(0)
+        print("المقطع لا يصلح (يحكي عن من لا يُرسم، أو خبر بلا عمل لليوم): نختار فائدة أخرى", flush=True)
         used.append(CH.get("benefitId")); os.remove(os.path.join(work, "choice.json"))
     sys.exit("لا فائدة تصلح للرسم في هذا الدرس")
 
@@ -85,7 +85,7 @@ def validate(sb):
     for i, b in enumerate(beats):
         m = b.get("meaning"); sub = ALIASES.get(b.get("subject"), b.get("subject")); tg = ALIASES.get(b.get("target"), b.get("target"))
         if m not in MEANINGS: E.append(f"beat {i}: unknown meaning '{m}'"); continue
-        if not str(b.get("shows", "")).strip(): E.append(f"beat {i}: 'shows' is empty (say what the viewer sees and which words it explains)")
+        if not str(b.get("why", b.get("shows", ""))).strip(): E.append(f"beat {i}: 'why' is empty (say why this picture fits these words)")
         if sub not in ("a", "b", "idea", None): E.append(f"beat {i}: subject must be a, b or idea")
         if solo and (sub == "b" or tg == "b" or m in TARGET): E.append(f"beat {i}: '{m}' needs a second person, but cast has only a")
         if m in TARGET and not solo and (tg not in ("a", "b") or tg == sub): E.append(f"beat {i}: '{m}' needs a target (a or b, not the subject)")
@@ -135,7 +135,7 @@ prophet = bool(PROPHET.search(norm_text(quote)))
 SYS = f"""You write the storyboard of a 30-45 s vertical cinematic motion video for an Islamic reminder. The sheikh's recorded words play as audio and appear as captions.
 The world: deep green space, human figures made of light (faceless, ordinary people of today), each heart a faceted golden gem; threads of light link people.
 
-RULE ONE (the owner's rule, above all others): for every phrase the sheikh says, the picture at that moment must show what those words mean, so that a viewer with no sound understands the meaning from the picture. Fill "shows" for every beat to prove it.
+RULE ONE (the owner's rule, above all others): for every phrase the sheikh says, the picture at that moment must show what those words mean, so that a viewer with no sound understands the meaning from the picture. The engine draws EXACTLY the plain picture described for each meaning below, nothing more: no extra symbols, objects, text, books or shards. So pick, for each phrase, the meaning whose plain picture already shows it. In "why", say in one line why that plain picture fits these words.
 
 Other rules:
 - Use ONLY these meanings (motions the engine can draw):
@@ -160,7 +160,7 @@ Return JSON only."""
 
 GLOSS = (', "gloss": [{"phrase": "a phrase of the quote, copied", "msa": "the same phrase in Modern Standard Arabic", "meaning_en": "its meaning in English"}]'
          ' (cover the whole quote, phrase by phrase; this shows how well you understood the Algerian dialect)') if os.environ.get("SB_GLOSS") else ""
-MECH = re.compile(r"keyword '|use 8 to 18 beats|same meaning as the beat before|is used \d+ times|'at' must|leave the end of the quote empty|more than 14 words without|subject must be|give 3 to 12 keywords|'shows' is empty")
+MECH = re.compile(r"keyword '|use 8 to 18 beats|same meaning as the beat before|is used \d+ times|'at' must|leave the end of the quote empty|more than 14 words without|subject must be|give 3 to 12 keywords|'why' is empty")
 def mechanical(errs): return bool(errs) and len(errs) <= 2 and all(MECH.search(e) for e in errs)
 
 
@@ -172,16 +172,38 @@ Your storyboard below is almost right. Fix ONLY these mechanical problems and re
 Storyboard: {prev}"""
 
 
+SB_FIX = os.environ.get("SB_FIX", ""); SB_PREV = os.environ.get("SB_PREV", "")
 def user(prev="", errs=None):
     return f"""Quote (Arabic, the sheikh's words): {quote}
 Meaning of the benefit: {meaning}
+What the viewer should do or change today: {CH.get("action_today", "")}
+{("A silent viewer watched stills of your previous storyboard and could not get the meaning. Their notes: " + SB_FIX + chr(10) + "Make every picture show what the words mean, plainly. Previous storyboard: " + SB_PREV[:5000]) if SB_FIX and not errs else ""}
 {"Note: the quote mentions the Prophet or Companions: show ordinary people of today applying the lesson, never them." if prophet else ""}
 {("Your previous storyboard was rejected for these reasons. Fix them and keep what was right:" + chr(10) + chr(10).join("- " + e for e in errs) + chr(10) + "Previous: " + prev) if errs else ""}
 JSON format:
 {{"idea": "the central visual image in one English sentence", "idea_ar": "نفس الفكرة بجملة عربية", "silent_expect": "what a silent viewer should understand, one English sentence",
  "cast": {{"a": "adult", "b": "child"}}, "distraction": "phones",
- "beats": [{{"at": "first words of phrase", "meaning": "appear", "subject": "a", "target": "", "shows": "what the viewer sees and which words it explains"}}],
+ "beats": [{{"at": "first words of phrase", "meaning": "appear", "subject": "a", "target": "", "why": "why this plain picture fits these words"}}],
  "keywords": ["..."]{GLOSS}}}"""
+
+
+def review(sb):
+    """مراجعة بنموذج خفيف: (١) هل الصورة البسيطة كما يرسمها المحرك تحمل معنى العبارة؟ (٢) هل الفكرة نفس فكرة فيديو قريب؟"""
+    bs = sb.get("beats", []); ks = [pos(b.get("at", ""))[0] or 0 for b in bs] + [len(NW)]
+    lines = [f"{i}. words: «{' '.join(WORDS[w]['w'] for w in range(ks[i], max(ks[i] + 1, ks[i + 1])))}» → picture: {MEANINGS.get(b.get('meaning'), ('?',))[0]}"
+             for i, b in enumerate(bs)]
+    rec = "\n".join("- " + str(x.get("idea", "")) for x in IDEAS[-6:]) or "- none"
+    r, _ = ask_json("You check storyboards for silent viewers. Be strict. Return JSON only.",
+                    "For each numbered line: would a viewer with NO sound, seeing only this plain picture, understand the meaning of these Arabic words (Algerian dialect)? "
+                    "Answer carry: true/false per line, and for false a short reason.\n" + "\n".join(lines) +
+                    f"\n\nAlso: is this storyboard's central idea essentially the same as one of these recent videos (same central image or contrast)? New idea: {sb.get('idea')}\nRecent:\n{rec}\n"
+                    'JSON: {"carry": [{"i": 0, "ok": true, "reason": ""}], "same_as_recent": false, "which": ""}', tier="lite")
+    if not r: return []                                  # المراجعة ما ردتش: المدقق بالكود يكفي هنا، والفحص بلا صوت يجي بعد
+    E = [f"beat {c.get('i')}: its plain picture does not carry these words ({str(c.get('reason', ''))[:120]}); pick a meaning whose plain picture shows them"
+         for c in r.get("carry", []) if c.get("ok") is False]
+    bad = len(E); E = E if bad > max(1, len(bs) // 5) else []           # عبارة أو زوج ضعيفة تُقبل؛ أكثر من ذلك يُعاد
+    if r.get("same_as_recent"): E.append(f"too close to a recent video ({str(r.get('which', ''))[:100]}): choose a different central image")
+    return E
 
 
 calls, t0, best, errs, prev = 0, time.time(), None, None, ""; per_try = []; repairs = 0; passed_by_repair = False
@@ -197,6 +219,10 @@ for k in range(TRIES):
     print(f"محاولة {k + 1}: {len(errs)} ملاحظة", flush=True); per_try.append(len(errs))
     for e in errs[:8]: print("   -", e, flush=True)
     if best is None or len(errs) < best[0]: best = (len(errs), res)
+    if not errs:
+        errs = review(res); per_try[-1] = len(errs)
+        for e in errs[:6]: print("   - مراجعة:", e, flush=True)
+        if best[1] is res: best = (len(errs), res)
     if not errs: passed_by_repair = rep_mode; break
 rep = {"calls": calls, "sec": round(time.time() - t0), "errors": errs, "per_try": per_try, "repairs": repairs, "passed_by_repair": passed_by_repair, "log": LOG[-8:]}
 if not best or best[0]:
@@ -211,7 +237,8 @@ tb, k_ = [], -1
 for b in sb["beats"]: k_ = pos(b["at"], k_ + 1)[0]; b["word"] = k_; tb.append(WORDS[k_]["t"] / 1000.)   # مكان كل معنى يُحفظ للرسام
 pick = [round(len(tb) * f) for f in (0, .17, .34, .5, .67, .84)]
 sb["stills"] = [round(tb[min(i, len(tb) - 1)] + (1.2 if i else .1), 2) for i in pick]
-sb["stills_expect"] = [sb["beats"][min(i, len(tb) - 1)].get("shows", "") for i in pick]
+for b in sb["beats"]: b["shows"] = MEANINGS[b["meaning"]][0] + (" — " + b["why"] if b.get("why") else "")   # ما يُرسم فعلًا
+sb["stills_expect"] = ["the words «" + " ".join(WORDS[w]["w"] for w in range(sb["beats"][min(i, len(tb) - 1)]["word"], min(len(WORDS), sb["beats"][min(i, len(tb) - 1)]["word"] + 8))) + "» shown as: " + MEANINGS[sb["beats"][min(i, len(tb) - 1)]["meaning"]][0] for i in pick]
 sb["clip"] = [round(max(0, tb[1] - .5), 2), round(min(tb[1] + 11.5, WORDS[-1]["e"] / 1000.), 2)] if len(tb) > 1 else [0, 12]
 sb["writer"] = {"provider": who, **rep}
 json.dump(sb, open(os.path.join(work, os.environ.get("SB_OUT", "storyboard.json")), "w"), ensure_ascii=False, indent=1)

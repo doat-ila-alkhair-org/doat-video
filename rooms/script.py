@@ -53,6 +53,21 @@ for n, c in enumerate(CH["sentences"]):
     if heard < .6 * len(span) and os.environ.get("DOAT_STRICT_HEARD", "1") == "1":   # الصوت ما يقولش هذا الكلام (توقيت التفريغ مزاح): لا نركّب كتابة على صوت آخر
         print(f"الصوت لا يطابق التفريغ (سُمع {heard}/{len(span)}): تُرمى"); continue
     words = [{"w": y["w"], "t": max(0, y["t"] - st), "e": max(0, y["e"] - st)} for y in span]
+    # فجوة طويلة بين كلمتين: إذا كان صمتًا نقصّره، وإذا كان كلامًا ليس في التفريغ نرمي المقطع (لا كتابة على كلام لا نعرفه، ولا تخمين)
+    talk_gap = None
+    for i_ in range(len(words) - 2, -1, -1):
+        g0, g1 = words[i_]["e"], words[i_ + 1]["t"]
+        if g1 - g0 < 1500: continue
+        seg = x[int(g0 * SR / 1000):int(g1 * SR / 1000)]
+        fr = int(.05 * SR); rms = [float(np.sqrt(np.mean(seg[j:j + fr] ** 2))) for j in range(0, max(0, len(seg) - fr), fr)]
+        loud = float(np.sqrt(np.mean(x ** 2))) or 1e-6
+        if rms and sum(1 for r_ in rms if r_ > .35 * loud) / len(rms) > .35: talk_gap = (g0, g1); break
+        keep = 600; cut0, cut1 = g0 + keep // 2, g1 - keep // 2                  # صمت: يبقى منه 0.6 ث
+        x = np.concatenate([x[:int(cut0 * SR / 1000)], x[int(cut1 * SR / 1000):]])
+        for w_ in words[i_ + 1:]: w_["t"] -= cut1 - cut0; w_["e"] -= cut1 - cut0
+        print(f"  قصّرنا صمتًا {round((g1 - g0) / 1000, 1)} ث")
+    if talk_gap:
+        print(f"  كلام ماشي في التفريغ بين {round(talk_gap[0] / 1000, 1)} و {round(talk_gap[1] / 1000, 1)} ث: المقطع يُرمى"); continue
     out.append({**{k: c[k] for k in ("role", "meaning", "metaphor", "prompt", "motion", "sfx")}, "shots": c.get("shots", []),
                 "audio": x, "words": words, "match": round(heard / max(1, len(span)), 3),
                 "absMs": [s0, s1], "noPeople": bool(PROPHET.search(" ".join(norm(y["w"]) for y in span)))})

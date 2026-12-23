@@ -38,6 +38,7 @@ def choose(work, L, sys_prompt, avoid=(), prefer_not=None):
     الصيغة:
     {"benefit_id": "...", "seg_from": 0, "seg_to": 0, "quote": "المقطع حرفيًا", "meaning": "معنى الفائدة في سطر بالعربية",
      "why_visual": "لماذا تُرسم بأفعال (سطر)",
+ "action_today": "ما يفعله المستمع اليوم أو يغيّره في نفسه بعد هذا المقطع (سطر). اتركه فارغًا إذا كان المقطع خبرًا تاريخيًا أو مسألة نظرية",
  "kind": "explanation | hadith_text | story_of_prophet_or_companions (هل المقطع شرح الشيخ بكلامه، أم نص حديث يقوله النبي ﷺ، أم حكاية عن النبي ﷺ أو صحابي)"}""")
     res, who = ask_json(SYS, USER, tier="lite")
     if not res: json.dump({"provider": None, "log": LOG[-20:]}, open(cpath, "w"), ensure_ascii=False); sys.exit("الاختيار مؤجل: Gemini لم يرد")
@@ -73,7 +74,7 @@ def choose(work, L, sys_prompt, avoid=(), prefer_not=None):
     print(f"المدة المتوقعة: {round(len(words) / rate)} ث", flush=True)
     if len(words) / rate < 20: sys.exit(f"المقطع قصير ({round(len(words) / rate)} ث)")
     kind = str(res.get("kind", "explanation")).strip().split()[0] if res.get("kind") else "explanation"
-    CH = {"provider": who, "title": meaning, "kind": kind, "sentences": [{"segIds": ids, "words": words, "match": round(score, 3), "role": "story",
+    CH = {"provider": who, "title": meaning, "kind": kind, "action_today": str(res.get("action_today", "")).strip(), "sentences": [{"segIds": ids, "words": words, "match": round(score, 3), "role": "story",
           "meaning": meaning, "metaphor": "", "prompt": "", "motion": "push_in", "sfx": "none", "shots": []}],
           "benefitId": res.get("benefit_id"), "log": LOG[-10:]}
     json.dump(CH, open(cpath, "w"), ensure_ascii=False, indent=1)

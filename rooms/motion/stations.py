@@ -131,7 +131,7 @@ def lamp(c, O, cam, k, t, a=1.):
 
 def wall(c, O, cam, k, t, a=1.):
     """جدار ذهبي يرتفع طوبة طوبة ويحمي شخصًا صغيرًا من نقاط مظلمة."""
-    _fig(c, O, cam, 0, 40, 300, CREAM, a, face=1)
+    _fig(c, O, cam, 0, 400 - 300 * .6, 300, CREAM, a, face=1)       # واقف على الأرض وراء الجدار
     cols, rows, bw, bh = 7, 6, 100, 48
     n = cols * rows; shown = k * n * 1.05
     for i in range(n):

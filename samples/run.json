@@ -1,9 +1,20 @@
 {
- "try": 39,
- "note": "التجربة الكاملة: درس عام جديد (ماشي سيرة) من البداية للنهاية بلا تدخل. لا ترسل لأحد.",
- "contentId": "auto",
- "itemId": "auto",
- "mode": "motion",
- "stage": "full",
- "wait_for_quota": "1"
+ "try": 40,
+ "note": "(1) اختبار الإصلاحات على لقطات مقطع مجالس العلم (المقطع فقط من التشغيل 2، السيناريو يكتبه Gemini). (2) التجربة الكاملة الرابعة: تختار درسها ومقطعها وحدها. لا ترسل لأحد.",
+ "jobs": [
+  {
+   "contentId": "excejpslHJ41-hblwjW0xw",
+   "itemId": "auto",
+   "mode": "motion",
+   "stage": "stills",
+   "seed": "samples/seed-gatherings"
+  },
+  {
+   "contentId": "auto",
+   "itemId": "auto",
+   "mode": "motion",
+   "stage": "full",
+   "wait_for_quota": "1"
+  }
+ ]
 }

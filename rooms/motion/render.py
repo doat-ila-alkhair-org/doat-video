@@ -7,6 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.pat
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(HERE))
 from meanings import MEANINGS, ALIASES, ROLES, STATIONS, STATION_OF
 import stations as STN
+FIG_TAG = "main"
 QA = None          # فحص التخطيط: كل عنصر يسجل إطاره (رأس، شجرة، محطة) في اللقطات الثابتة
 BRAND = json.load(open(os.path.join(os.path.dirname(HERE), "config.json"))).get("brand", {})
 
@@ -125,8 +126,13 @@ def camera(t):
     sh = [x for x in BEATS if x["t"] <= t and x["meaning"] in SHOT]
     if sh:
         cur = framing(SHOT[sh[-1]["meaning"]], t); prev = framing(SHOT[sh[-2]["meaning"]], t) if len(sh) > 1 else (cur if sh[0]["t"] < .6 else framing("medium", t))   # أول لقطة من أول ثانية: بلا سفر
-        e = spring((t - sh[-1]["t"]) / .9); pos = prev + (cur - prev) * e
+        if abs(cur[0] - prev[0]) > 1000:      # بين أماكن بعيدة: قطع مع دفعة للأمام (لا سفر في فضاء فارغ)
+            pos = cur + np.array([0., 0., 260. * (1 - ss((t - sh[-1]["t"]) / .7))])
+        else:
+            e = spring((t - sh[-1]["t"]) / .9); pos = prev + (cur - prev) * e
     else: pos = framing("medium", t)
+    if (last_of(("pull_out", "guard", "hold", "dive"), t) or {"t": -1})["t"] > (sh[-1]["t"] if sh else -1) and abs(pos[0] - HC[0]) > 1000:
+        pos = framing("medium", t)            # الرجوع للبيت من محطة: قطع، ماشي سفر
     cx, cy, cz = pos; cz += 60 * math.sin(t * .2)
     p = last_of(("pull_out",), t); g = last_of(("guard", "hold"), t)
     if md in ("outside", "exit") and p and (not g or g["t"] < p["t"]):
@@ -211,7 +217,7 @@ def figure(c, hx, hy, h, color, a, bow=0., lean=0., arm=0., face=1, reach=0., ph
             ex = x0 + front * (h * .14 + reach * h * .26); ey = hy + h * .22 * (1 - reach) - reach * h * .02
             arm_to(front, ex, ey)
         arm_to(back, x0 + back * h * .14, hy + h * .22)          # الذراع البعيدة على جنبها (الحضن تُرسم الذراع القريبة وحدها)
-    if QA is not None and a > .3: QA.append(("head", hx_ - r, hy_ - r, hx_ + r, hy_ + r))
+    if QA is not None and a > .3: QA.append(("crowd" if FIG_TAG == "crowd" else "head", hx_ - r, hy_ - r, hx_ + r, hy_ + r, h))
     c.drawCircle(hx_, hy_, r, P(color, a * .3)); c.drawCircle(hx_, hy_, r, P(color, a * .9, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1.2, h * .007)))
     c.drawCircle(hx_, hy_, r * 1.1, glow(color, a * .25, r * .5))
     return (x0 + f * h * .1, hy - h * .07)
@@ -272,7 +278,9 @@ def outside(c, t, cam, S):
     for k, (fx, fy, fr) in enumerate(((.3, .7, 700), (.75, .35, 600), (.5, .95, 900))):
         c.drawCircle(W * fx + 40 * math.sin(t * .1 + k), SH * fy, fr, glow(col(10, 70, 56), .22, 260))
     # أسر كثيرة عند الابتعاد
+    global FIG_TAG
     if S["net"] > 0:
+        FIG_TAG = "crowd"
         for pos, lit, sc_ in NET:
             pa, pb = proj(pos + np.array([-90 * sc_, -40, 0]), cam), proj(pos + np.array([90 * sc_, 60, 0]), cam)
             if not pa or not pb: continue
@@ -284,6 +292,7 @@ def outside(c, t, cam, S):
                              PathEffect=None if lit else skia.DashPathEffect.Make([10 * pa[2] + 2, 14 * pa[2] + 2], 0)))
             gem(c, pa[0], pa[1], 22 * pa[2] * sc_, CREAM, al, inner=.8 if lit else .2)
             gem(c, pb[0], pb[1], 18 * pb[2] * sc_, GOLD, al, inner=.9 if lit else .15, dark_core=0 if lit else .6)
+    FIG_TAG = "main"
     if S["net"] > 0:          # الزوج نتاعنا يبقى مميّز وسط الأسر
         pc0 = proj(HC, cam)
         if pc0: c.drawCircle(pc0[0] - 100 * pc0[2], pc0[1] - 60 * pc0[2], 420 * pc0[2], glow(GOLD_L, .18 * S["net"], 160 * pc0[2]))
@@ -377,6 +386,7 @@ def inside(c, t, S, a=1.):
     """داخل قلب الولد: جدران أوجه ذهبية، نواة في الوسط، تيار النور يدخل، الحبوب تبني القشرة، والنواة تشعل."""
     c.drawPaint(skia.Paint(Shader=skia.GradientShader.MakeRadial((W / 2, CY), 1100, [col(40, 26, 8), col(6, 4, 2)], [0, 1]), Alphaf=a))
     cx_, cy_ = W / 2, CY; R = 600
+    if QA is not None: QA.append(("core", cx_ - 120, cy_ - 150, cx_ + 120, cy_ + 150))
     def octa(rad, rot):
         return [(cx_ + math.cos(k * math.pi / 4 + math.pi / 8 + rot) * rad * .82, cy_ + math.sin(k * math.pi / 4 + math.pi / 8 + rot) * rad * 1.05) for k in range(8)]
     for layer, (rad, alpha) in enumerate(((2.2, .10), (1.6, .16), (1.18, .22))):      # جدران نور بعمق: ثلاث طبقات تدور ببطء وتتنفس
@@ -486,8 +496,9 @@ FD = os.path.join(ROOT, "fonts")
 class Face:
     def __init__(self, path):
         blob = hb.Blob.from_file_path(path); face = hb.Face(blob); self.hb = hb.Font(face); self.upem = face.upem; self.tf = skia.Typeface.MakeFromFile(path)
+    def has(self, ch): return ch.isspace() or bool(self.hb.get_nominal_glyph(ord(ch)))
     def blob(self, text, size):
-        text = text or " "
+        text = "".join(ch if self.has(ch) else " " for ch in (text or " ")) or " "        # حرف ماشي في الخط = فراغ (لا مربعات فارغة)
         buf = hb.Buffer(); buf.add_str(text); buf.guess_segment_properties(); hb.shape(self.hb, buf, {})
         k = size / self.upem; x = 0; g = []; p = []
         for i, q in zip(buf.glyph_infos, buf.glyph_positions):
@@ -499,7 +510,10 @@ def digits(t):
     return re.sub(r"[٠-٩]+", lambda m: m.group()[::-1], t.translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")))
 CLEAN = lambda x: digits(re.sub(r"[.…«»\"!:;()\[\]a-zA-Z]", "", x.replace("?", "؟").replace(",", "،")).strip() or x)
 CUT = re.compile(r"ـ[،,.؟!]*$")
-KEYS = {at_word(k) for k in SB.get("keywords", [])}
+def _key(k):
+    i = at_word(k); q = [norm(x) for x in str(k).split() if norm(x)]
+    return i if q and sum(sim(a, b) for a, b in zip(q, NW[i:i + len(q)])) / len(q) >= .85 else None
+KEYS = {i for i in map(_key, SB.get("keywords", [])) if i is not None}       # تضيء الكلمة فقط إذا وافقت الكلمة المفتاح فعلًا
 def groups():
     gs, cur, cw = [], [], 0
     for i, w in enumerate(WORDS):
@@ -566,6 +580,11 @@ if STILLS:
         render_at(t).save(os.path.join(OUT, f"still_{n}.jpg"), skia.kJPEG, 90)
         QA = []; STN.QA = QA; render_at(t, False).save(os.path.join(OUT, f"key_{n}.jpg"), skia.kJPEG, 88)
         heads = [q for q in QA if q[0] == "head"]
+        for hd in heads:          # شخص رئيسي مقطوع على حافة الصورة
+            fx = max(0, min(hd[3], W) - max(hd[1], 0)) * max(0, min(hd[4], SH) - max(hd[2], 230)) / max(1, (hd[3] - hd[1]) * (hd[4] - hd[2]))
+            if hd[5] > 120 and 0 < fx < .5:
+                errs.append(f"still {n} ({t:.1f}s): a person is cut at the frame edge")
+                if os.environ.get("QA_DEBUG"): print("cut", [round(x) for x in hd[1:]])
         for q in QA:            # فحص التخطيط: ما يخرج من الصورة وما يغطي رأس شخص
             if q[0] in ("tree", "obj"):
                 w_, h_ = max(1, q[3] - q[1]), max(1, q[4] - q[2])
@@ -576,6 +595,15 @@ if STILLS:
                     if q[1] < hd[3] and hd[1] < q[3] and q[2] < hd[4] and hd[2] < q[4] - (q[4] - q[2]) * .0:
                         if not (hd[3] < q[1] + (q[3] - q[1]) * .25 or hd[1] > q[3] - (q[3] - q[1]) * .25): errs.append(f"still {n} ({t:.1f}s): the tree covers a person's head")
         QA = None; STN.QA = None
+    def _area(q): return max(0, min(q[3], W) - max(q[1], 0)) * max(0, min(q[4], SH) - max(q[2], 230))
+    def _seen(Q): return any(q[0] != "crowd" and _area(q) > 300 for q in Q) or sum(1 for q in Q if q[0] == "crowd" and _area(q) > 60) >= 3
+    empty = []
+    for i_ in range(int((VOICE_END + HOLD) / .5)):       # كل نصف ثانية: لازم يكون في الصورة شخص أو مشهد أو قلب
+        t_ = i_ * .5; QA = []; STN.QA = QA
+        cv = surf.getCanvas(); cv.save(); cv.clipRect(skia.Rect(0, 0, W, SH)); draw_world(cv, t_); cv.restore()
+        if not _seen(QA): empty.append(t_)
+        QA = None; STN.QA = None
+    if empty: errs.append(f"empty frames (no person, scene or heart) at {', '.join(f'{x:.1f}s' for x in empty[:8])}")
     json.dump({"ok": not errs, "errors": errs}, open(os.path.join(OUT, "layout_qa.json"), "w"), ensure_ascii=False, indent=1)
     print("لقطات ثابتة:", len(ts[:6]), "| فحص التخطيط:", "سليم" if not errs else "; ".join(errs)); sys.exit(0)
 

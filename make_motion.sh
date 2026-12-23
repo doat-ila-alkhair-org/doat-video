@@ -8,27 +8,58 @@ CID="$1"; IID="$2"; WORK="$3"; OUT="$4"; MODE="${5:-full}"
 mkdir -p "$WORK" "$OUT"; export USAGE_LOG="$PWD/$WORK/usage.jsonl"; : > "$USAGE_LOG"
 T0=$(date +%s); lap(){ echo "$1 $(( $(date +%s) - T0 ))" >> "$WORK/times.txt"; }
 if [ "$CID" = "auto" ]; then CANDS=$(python3 rooms/discover.py "$WORK"); else CANDS="$CID"; fi
-OKL=""
-for CID in $CANDS; do                                              # درس ما يصلحش (صوت ناقص، لا فائدة): نجرب اللي بعده
-  echo "الدرس: $CID"
-  python3 rooms/listen.py "$CID" "$IID" "$WORK" || continue; lap listen
-  [ -f "$WORK/choice.json" ] || python3 rooms/motion/storyboard.py "$WORK" choose || { rm -f "$WORK/choice.json"; continue; }; lap choose
-  if python3 rooms/script.py "$WORK"; then OKL=1; lap timing; break; fi   # توقيت كل كلمة من choice.json
-  [ "$CANDS" = "$CID" ] && break; rm -f "$WORK/choice.json"
+stills_ok(){ python3 - "$OUT/silent_check_stills.json" <<'PY'
+import json, sys
+try: d = json.load(open(sys.argv[1]))
+except Exception: sys.exit(2)
+if d.get("score") is None: sys.exit(2)                       # لا مراجعة
+ms = d.get("meaning_shown")
+sys.exit(0 if float(d["score"]) >= 6 and (ms is None or ms >= .6) else 1)
+PY
+}
+PT=0; OK_STILLS=""
+while :; do                                                      # حتى مقطعين (فائدتين)، ولكل واحد حتى 3 سيناريوهات
+  PT=$((PT+1)); OKL=""
+  for CID in $CANDS; do                                          # درس ما يصلحش (صوت ناقص، لا فائدة): نجرب اللي بعده
+    echo "الدرس: $CID"
+    python3 rooms/listen.py "$CID" "$IID" "$WORK" || continue; lap listen
+    [ -f "$WORK/choice.json" ] || python3 rooms/motion/storyboard.py "$WORK" choose || { rm -f "$WORK/choice.json"; continue; }; lap choose
+    if python3 rooms/script.py "$WORK"; then OKL=1; lap timing; break; fi   # توقيت كل كلمة من choice.json
+    [ "$CANDS" = "$CID" ] && break; rm -f "$WORK/choice.json"
+  done
+  [ -n "$OKL" ] || { lap no_lesson; echo "لا درس صالح: لا فيديو"; exit 3; }
+  SEEDED=""; [ -f "$WORK/storyboard.json" ] && SEEDED=1
+  export SB_FIX="" SB_PREV=""
+  for SBT in 1 2 3; do
+    if [ ! -f "$WORK/storyboard.json" ]; then
+      set +e; python3 rooms/motion/storyboard.py "$WORK" write; RC=$?; set -e
+      if [ $RC -eq 5 ]; then lap queued; echo "حصة النموذج الجيد انتهت اليوم: الدرس يستنى الغد"; exit 5; fi
+      if [ $RC -ne 0 ]; then lap storyboard_failed; break; fi
+    fi
+    lap storyboard
+    python3 rooms/motion/render.py "$WORK" "$OUT" --stills; lap stills   # 6 لقطات + فحص التخطيط (تغطية رأس، خروج من الصورة)
+    if ! python3 -c "import json,sys;sys.exit(0 if json.load(open('$OUT/layout_qa.json'))['ok'] else 1)"; then
+      lap layout_failed; echo "فحص التخطيط فشل"; [ -n "$SEEDED" ] && exit 4
+      export SB_FIX="layout: $(python3 -c "import json;print('; '.join(json.load(open('$OUT/layout_qa.json'))['errors'])[:400])")"
+      export SB_PREV="$(cat "$WORK/storyboard.json")"; rm -f "$WORK/storyboard.json"; continue
+    fi
+    python3 rooms/story_check.py "$WORK" "$OUT" || true; lap check_stills  # قاعدة سامي أولًا: هل كل لقطة تبيّن معناها؟
+    cp "$OUT/silent_check.json" "$OUT/silent_check_stills.json" 2>/dev/null || true
+    set +e; stills_ok; SR=$?; set -e
+    if [ $SR -eq 0 ] || [ -n "$SEEDED" ]; then OK_STILLS=1; break; fi
+    if [ $SR -eq 2 ]; then echo "الفاحص ما ردّش: لا حكم"; break; fi
+    echo "اللقطات ما بيّنتش المعنى: نعاود كتابة السيناريو بملاحظات الفاحص ($SBT)"
+    export SB_FIX="$(python3 rooms/motion/clean_notes.py "$OUT/silent_check_stills.json")"     # ملاحظات الفاحص بلا أي طلب لرسم شخص تاريخي أو ديني
+    export SB_PREV="$(cat "$WORK/storyboard.json")"; cp "$WORK/storyboard.json" "$WORK/storyboard_rejected_${PT}_${SBT}.json"; rm -f "$WORK/storyboard.json"
+  done
+  if [ -n "$OK_STILLS" ] || [ -n "$SEEDED" ] || [ $PT -ge 2 ] || [ "$IID" != "auto" ]; then break; fi
+  BID=$(python3 -c "import json;print(json.load(open('$WORK/choice.json')).get('benefitId') or '')")
+  echo "نجرب فائدة أخرى من نفس الدرس (تركنا $BID)"; export CHOOSE_AVOID="${CHOOSE_AVOID:-},$BID"
+  rm -f "$WORK/choice.json" "$WORK/story.json" "$WORK/storyboard.json"; CANDS="$CID"
 done
-[ -n "$OKL" ] || { lap no_lesson; echo "لا درس صالح: لا فيديو"; exit 3; }
-if [ ! -f "$WORK/storyboard.json" ]; then
-  set +e; python3 rooms/motion/storyboard.py "$WORK" write; RC=$?; set -e
-  if [ $RC -eq 5 ]; then lap queued; echo "حصة النموذج الجيد انتهت اليوم: الدرس يستنى الغد"; exit 5; fi
-  if [ $RC -ne 0 ]; then lap storyboard_failed; exit 3; fi
-fi
-lap storyboard
-python3 rooms/motion/render.py "$WORK" "$OUT" --stills; lap stills   # 6 لقطات + فحص التخطيط (تغطية رأس، خروج من الصورة)
-if ! python3 -c "import json,sys;sys.exit(0 if json.load(open('$OUT/layout_qa.json'))['ok'] else 1)"; then lap layout_failed; echo "فحص التخطيط فشل: لا فيديو"; exit 4; fi
-python3 rooms/story_check.py "$WORK" "$OUT" || true; lap check_stills  # قاعدة سامي أولًا: هل كل لقطة تبيّن معناها؟
-cp "$OUT/silent_check.json" "$OUT/silent_check_stills.json" 2>/dev/null || true
-if [ "$MODE" = "stills" ]; then V=""
-elif [ "$MODE" = "keyframes" ]; then
+if [ -z "$OK_STILLS" ]; then export STILLS_FAILED=1; echo "اللقطات ما نجحتش في الفحص: لا فيديو كامل"; MODE_RUN="none"; else MODE_RUN="$MODE"; fi
+if [ "$MODE_RUN" = "stills" ] || [ "$MODE_RUN" = "none" ]; then V=""
+elif [ "$MODE_RUN" = "keyframes" ]; then
   A=$(python3 -c "import json;print(json.load(open('$WORK/storyboard.json')).get('clip',[2.5,14.5])[0])")
   B=$(python3 -c "import json;print(json.load(open('$WORK/storyboard.json')).get('clip',[2.5,14.5])[1])")
   python3 rooms/motion/render.py "$WORK" "$OUT" --clip "$A" "$B"; V="$OUT/clip.mp4"
@@ -57,7 +88,8 @@ vs = j(os.path.join(out, "silent_check_stills.json")); vv = j(os.path.join(out, 
 lay = j(os.path.join(out, "layout_qa.json"))
 score = vv.get("score") if vs.get("score") is not None else None          # لا مراجعة على اللقطات = لا حكم
 dp = max(vv.get("distinct_pictures") or 0, vs.get("distinct_pictures") or 0)
-m["verdict"] = {"judge": score, "judge_stills": vs.get("score"), "distinct_pictures": dp, "meaning_shown": vs.get("meaning_shown"), "layout_ok": lay.get("ok"),
+if os.environ.get("STILLS_FAILED"): score = None
+m["verdict"] = {"judge": score, "reason": "stills failed the silent check after rewrites; no full video" if os.environ.get("STILLS_FAILED") else "", "judge_stills": vs.get("score"), "distinct_pictures": dp, "meaning_shown": vs.get("meaning_shown"), "layout_ok": lay.get("ok"),
                 "pass": bool(score is not None and float(score) >= 7 and dp >= 3 and lay.get("ok"))}
 json.dump(m, open(os.path.join(w, "metrics.json"), "w"), indent=1); print("الأرقام:", json.dumps(m, ensure_ascii=False))
 sb = json.load(open(os.path.join(w, "storyboard.json"))); ch = json.load(open(os.path.join(w, "choice.json")))
