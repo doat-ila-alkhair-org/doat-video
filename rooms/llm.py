@@ -14,7 +14,12 @@ def _post(url, payload, headers, timeout=180):
     import time as _t; t0 = _t.time(); ok = False; code = None
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            ok = True; return r.read(), r.headers.get("content-type", "")
+            ok = True; data = r.read()
+            try:
+                j_ = json.loads(data); u_ = j_.get("usageMetadata") or j_.get("usage") or {}
+                os.environ["LAST_TOKENS"] = str(u_.get("totalTokenCount") or u_.get("total_tokens") or "")
+            except Exception: pass
+            return data, r.headers.get("content-type", "")
     except urllib.error.HTTPError as e:
         code = e.code; body = e.read()
         if code == 429:      # الحد المجاني كما يقوله المزوّد نفسه في رده
@@ -27,7 +32,7 @@ def _post(url, payload, headers, timeout=180):
         if u:
             try:
                 host = url.split("/")[2]; model = url.split("/models/")[1].split(":")[0] if "/models/" in url else ""
-                open(u, "a").write(json.dumps({"host": host, "model": model, "ok": ok, "code": code, "sec": round(_t.time() - t0, 1), **({"quota": os.environ.pop("LAST_QUOTA", "")} if code == 429 else {})}) + "\n")
+                open(u, "a").write(json.dumps({"host": host, "model": model, "ok": ok, "code": code, "sec": round(_t.time() - t0, 1), **({"quota": os.environ.pop("LAST_QUOTA", "")} if code == 429 else {}), **({"tokens": int(os.environ.pop("LAST_TOKENS"))} if os.environ.get("LAST_TOKENS", "").isdigit() else {})}) + "\n")
             except Exception: pass
 
 
@@ -103,6 +108,23 @@ def _github_text(system, user):
     raise RuntimeError("GitHub Models لم يرد")
 
 
+_GROQ_T = []
+def _groq_text(system, user, model="openai/gpt-oss-120b"):
+    """Groq (مجاني، تجريبي): لا يُستعمل إلا إذا وُجد GROQ_API_KEY وطُلب صراحة (مقارنة). حدوده: 10 طلبات/د، 8000 رمز/د، 100 طلب/يوم لكل نموذج.
+    نترك بين النداءات ما يكفي حتى لا نتجاوز 8000 رمز في الدقيقة."""
+    key = os.environ.get("GROQ_API_KEY")
+    if not key: raise RuntimeError("لا مفتاح Groq")
+    now = time.time(); used = sum(n for t_, n in _GROQ_T if now - t_ < 60)
+    est = (len(system) + len(user)) // 2 + 2500                     # تقدير تقريبي للرموز (العربية أثقل)
+    if used + est > 7600 and _GROQ_T: time.sleep(max(1, 61 - (now - max(t_ for t_, _ in _GROQ_T))))
+    body, _ = _post("https://api.groq.com/openai/v1/chat/completions",
+                    {"model": model, "temperature": .7, "response_format": {"type": "json_object"},
+                     "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]},
+                    {"authorization": f"Bearer {key}"}, timeout=240)
+    d = json.loads(body); _GROQ_T.append((time.time(), int((d.get("usage") or {}).get("total_tokens") or est)))
+    return d["choices"][0]["message"]["content"], f"groq:{model}"
+
+
 def _pollinations_text(system, user):
     body, _ = _post("https://text.pollinations.ai/openai",
                     {"model": "openai", "temperature": .7, "response_format": {"type": "json_object"},
@@ -120,9 +142,16 @@ def probe():
     return rep
 
 
-def ask_json(system, user, tries=None, tier="any"):
+def ask_json(system, user, tries=None, tier="any", provider=None):
     """يعيد (dict، اسم المزوّد) أو (None، None). عند ضغط Gemini (503) نصبر عليه: جولات بانتظار متزايد.
     tier="best": Gemini Flash الكامل وحده؛ إذا انتهت حصته اليوم يعيد (None، "QUOTA_OUT") والدرس يستنى الغد (لا كتابة أضعف)."""
+    if provider and provider.startswith("groq:"):       # مقارنة فقط: Groq ليس بديلًا للكتابة قبل موافقة سامي
+        for k in range(tries or 2):
+            try:
+                text, who = _groq_text(system, user, provider[5:]); return _json_from(text), who
+            except Exception as e:
+                LOG.append(f"groq#{k}: {str(e)[:300]}"); print("Groq:", LOG[-1][:200], flush=True); time.sleep(30)
+        return None, None
     table = {"gemini": _gemini_text, "github": _github_text, "pollinations": _pollinations_text}
     for fn in [table[n] for n in CFG["text"]["order"] if n in table]:
         if tier == "best" and fn is not _gemini_text: continue

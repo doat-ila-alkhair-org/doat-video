@@ -19,6 +19,7 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
     steps:
       - uses: actions/checkout@v4
@@ -48,6 +49,7 @@ jobs:
         run: |
           if [ -n "$GEMINI_API_KEY" ]; then echo "Gemini: موجود"; else echo "Gemini: غير موجود"; fi
           if [ -n "$HF_TOKEN" ]; then echo "HF: موجود"; else echo "HF: غير موجود"; fi
+          if [ -n "$GROQ_API_KEY" ]; then echo "Groq: موجود"; else echo "Groq: غير موجود"; fi
       - name: الغرف الست
         id: make
         continue-on-error: true
@@ -72,6 +74,7 @@ jobs:
                 echo "ننتظر تجدد الحصة: $S ث" | tee -a out-log.txt; sleep "$S"
                 ./make_motion.sh "$CID" "$IID" $W $O "$STAGE" 2>&1 | tee -a out-log.txt || true
               fi
+            elif [ "$MODE" = "compare" ]; then ./make_compare.sh "$CID" "$IID" $W $O 2>&1 | tee -a out-log.txt || true
             elif [ "$MODE" = "story" ]; then ./make_story.sh "$CID" "$IID" $W $O "$STAGE" 2>&1 | tee -a out-log.txt || true
             else ./make_meaning.sh "$CID" "$IID" $W $O 2>&1 | tee -a out-log.txt || true; fi
           done
@@ -94,7 +97,8 @@ jobs:
           mkdir -p pack
           cp -r out pack/ 2>/dev/null || true
           for d in work work_*; do [ -d "$d" ] || continue; t=pack/$d; [ "$d" = work ] && t=pack; mkdir -p $t
-            for f in lesson.json choice.json story.json scenes.json scenario.json voice.wav storyboard.json storyboard_failed.json metrics.json usage.jsonl idea.json discover.json times.txt; do cp "$d/$f" $t/ 2>/dev/null || true; done; done
+            for f in lesson.json choice.json story.json scenes.json scenario.json voice.wav storyboard.json storyboard_failed.json metrics.json usage.jsonl idea.json discover.json times.txt queued.json; do cp "$d/$f" $t/ 2>/dev/null || true; done
+            cp $d/sb_*.json $d/usage_*.jsonl $t/ 2>/dev/null || true; done
           for d in out_*; do [ -d "$d" ] && cp -r "$d" pack/; done
           cp state/ideas.json pack/ 2>/dev/null || true
           cp -r work/scenes pack/ 2>/dev/null || true

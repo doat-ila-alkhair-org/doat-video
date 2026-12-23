@@ -14,7 +14,7 @@ from meanings import MEANINGS, ALIASES, ROLES, DISTRACTIONS, STATIONS, GROUP
 work, step = sys.argv[1], sys.argv[2]
 L = json.load(open(os.path.join(work, "lesson.json")))
 IDEAS_P = os.path.join(ROOT, "state", "ideas.json")
-IDEAS = json.load(open(IDEAS_P)) if os.path.exists(IDEAS_P) else []
+IDEAS = json.load(open(IDEAS_P)) if os.path.exists(IDEAS_P) and not os.environ.get("SB_IGNORE_IDEAS") else []
 LESSONS = open(os.path.join(HERE, "LESSONS.md")).read()
 TRIES = int(os.environ.get("SB_TRIES", "6"))
 NO_DRAW = re.compile(PROPHET.pattern + r"|صلي الله عليه|الملائكه|ملائكه|الانبياء|(?:^| )(?:ال)?نبي(?: |$)|جبريل|الصحابي|صحابي|رضي الله|"
@@ -154,6 +154,8 @@ What earlier reviews taught us (methods, not stock scenes):
 Return JSON only."""
 
 
+GLOSS = (', "gloss": [{"phrase": "a phrase of the quote, copied", "msa": "the same phrase in Modern Standard Arabic", "meaning_en": "its meaning in English"}]'
+         ' (cover the whole quote, phrase by phrase; this shows how well you understood the Algerian dialect)') if os.environ.get("SB_GLOSS") else ""
 def user(prev="", errs=None):
     return f"""Quote (Arabic, the sheikh's words): {quote}
 Meaning of the benefit: {meaning}
@@ -163,24 +165,24 @@ JSON format:
 {{"idea": "the central visual image in one English sentence", "idea_ar": "نفس الفكرة بجملة عربية", "silent_expect": "what a silent viewer should understand, one English sentence",
  "cast": {{"a": "adult", "b": "child"}}, "distraction": "phones",
  "beats": [{{"at": "first words of phrase", "meaning": "appear", "subject": "a", "target": "", "shows": "what the viewer sees and which words it explains"}}],
- "keywords": ["..."]}}"""
+ "keywords": ["..."]{GLOSS}}}"""
 
 
-calls, t0, best, errs, prev = 0, time.time(), None, None, ""
+calls, t0, best, errs, prev = 0, time.time(), None, None, ""; per_try = []
 for k in range(TRIES):
-    res, who = ask_json(SYS, user(prev, errs), tier="best"); calls += 1
+    res, who = ask_json(SYS, user(prev, errs), tier="best", provider=os.environ.get("SB_PROVIDER") or None); calls += 1
     if who == "QUOTA_OUT":       # الحصة اليومية للنموذج الجيد انتهت: الدرس يستنى الغد، لا نكتب بنموذج أضعف
         json.dump({"queued": True, "reason": "best model daily quota used up; resets at midnight Pacific", "calls": calls}, open(os.path.join(work, "queued.json"), "w"))
         sys.exit(5)
     if not res: print(f"محاولة {k + 1}: النموذج لم يرد", flush=True); time.sleep(20); continue
     errs = validate(res); prev = json.dumps(res, ensure_ascii=False)[:6000]
-    print(f"محاولة {k + 1}: {len(errs)} ملاحظة", flush=True)
+    print(f"محاولة {k + 1}: {len(errs)} ملاحظة", flush=True); per_try.append(len(errs))
     for e in errs[:8]: print("   -", e, flush=True)
     if best is None or len(errs) < best[0]: best = (len(errs), res)
     if not errs: break
-rep = {"calls": calls, "sec": round(time.time() - t0), "errors": errs, "log": LOG[-8:]}
+rep = {"calls": calls, "sec": round(time.time() - t0), "errors": errs, "per_try": per_try, "log": LOG[-8:]}
 if not best or best[0]:
-    json.dump({"ok": False, **rep, "best": best[1] if best else None}, open(os.path.join(work, "storyboard_failed.json"), "w"), ensure_ascii=False, indent=1)
+    json.dump({"ok": False, **rep, "best": best[1] if best else None}, open(os.path.join(work, os.environ.get("SB_OUT", "storyboard.json").replace(".json", "_failed.json")), "w"), ensure_ascii=False, indent=1)
     sys.exit("لا سيناريو يمر من المدقق: لا فيديو (سُجّل الفشل)")
 sb = best[1]
 for b in sb["beats"]:
@@ -194,6 +196,6 @@ sb["stills"] = [round(tb[min(i, len(tb) - 1)] + (1.2 if i else .1), 2) for i in 
 sb["stills_expect"] = [sb["beats"][min(i, len(tb) - 1)].get("shows", "") for i in pick]
 sb["clip"] = [round(max(0, tb[1] - .5), 2), round(min(tb[1] + 11.5, WORDS[-1]["e"] / 1000.), 2)] if len(tb) > 1 else [0, 12]
 sb["writer"] = {"provider": who, **rep}
-json.dump(sb, open(os.path.join(work, "storyboard.json"), "w"), ensure_ascii=False, indent=1)
+json.dump(sb, open(os.path.join(work, os.environ.get("SB_OUT", "storyboard.json")), "w"), ensure_ascii=False, indent=1)
 json.dump({"meaning": meaning, "silent_expect": sb.get("silent_expect", "")}, open(os.path.join(work, "scenario.json"), "w"), ensure_ascii=False)
 print("السيناريو:", sb.get("idea_ar") or sb.get("idea"), "|", len(sb["beats"]), "معنى |", calls, "نداء |", rep["sec"], "ث")
