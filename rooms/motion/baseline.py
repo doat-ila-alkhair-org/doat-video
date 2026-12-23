@@ -1,6 +1,6 @@
 """البوابة الثانية (قاعدة سامي 23 ديسمبر): «الفيديو اللي يتنشر غدوة لازم يكون خير من اللي قبلو».
 آخر فيديو مقبول محفوظ في state/baseline/ (لقطات + نصه + معانيه). الفيديو الجديد يتقارن معاه جنب لجنب عند نموذج يشوف الصور:
-هل الصورة تقول ما يُقال، تنوّع المشاهد، الحركة، القصة. إذا كان أضعف ما يتنشرش حتى لو نجح في الحكم 7+.
+هل الصورة تقول ما يُقال، تنوّع المشاهد، الحركة، القصة. النموذج يشوفهم بالترتيبين ونأخذ المعدل. يتنشر غير إذا المجموع أعلى من المرجع والمعنى على الأقل قدّو؛ وإلا ما يتنشرش حتى لو نجح في الحكم 7+.
 python3 rooms/motion/baseline.py compare WORK OUT      → OUT/baseline_compare.json (better: true/false/null)
 python3 rooms/motion/baseline.py promote WORK VIDEO    → الفيديو يولّي هو المرجع (عند النشر)
 python3 rooms/motion/baseline.py methods               → يطبع المعاني اللي استعملها آخر فيديو (للتنويع)"""
@@ -57,39 +57,49 @@ def compare(work, out):
     sc = json.load(open(os.path.join(work, "scenario.json"))) if os.path.exists(os.path.join(work, "scenario.json")) else {}
     nf, _ = frames_of(video, os.path.join(out, "bcmp"))
     bf = [os.path.join(ROOT, f) for f in b["frames"]]
-    ask = ("You compare two short vertical videos for the same channel, frame by frame. Video A is the last video the owner approved. Video B is a new one. "
-           "Each has a speaker's words (in the captions) and pictures drawn in code: faceless figures of light, symbols, everyday scenes. "
-           "The owner's rule: a new video is published only if it is at least as good as the last one, never weaker, because followers leave when quality drops "
-           "or the same way repeats. Rate each video 0-10 on four things: "
-           "meaning (does each picture show what the words at that moment say? the most important), variety (how many clearly different pictures and scenes), "
-           "motion (camera and movement keep the eye, inferred from how frames change), story (one clear story from start to end). "
-           "Judge B on its own lesson and A on its own lesson; do not prefer a topic. Also say if B repeats A's way of telling (same opening, same images). "
-           f'A lesson: "{b.get("meaning") or b.get("text", "")[:300]}". B lesson: "{sc.get("meaning") or st.get("benefit", "")[:300]}". '
-           'Return JSON: {"a": {"meaning": 0, "variety": 0, "motion": 0, "story": 0}, "b": {"meaning": 0, "variety": 0, "motion": 0, "story": 0}, '
-           '"repeats_a": false, "verdict": "B better|equal|B weaker", "why": "two sentences"}')
-    parts = [{"text": ask}, {"text": f"Video A, {len(bf)} frames in order:"}] + [_img(f) for f in bf] + [{"text": f"Video B, {len(nf)} frames in order:"}] + [_img(f) for f in nf]
+    K = ("meaning", "variety", "motion", "story")
+    def ask_text(lx, ly):
+        return ("You compare two short vertical videos for the same channel, frame by frame. Each has a speaker's words (in the captions) and pictures drawn in code: "
+                "faceless figures of light, symbols, everyday scenes. Rate each video 0-10 on four things: "
+                "meaning (does each picture show what the words at that moment say? the most important), variety (how many clearly different pictures and scenes), "
+                "motion (camera and movement keep the eye, inferred from how frames change), story (one clear story from start to end). "
+                "Judge each on its own lesson; do not prefer a topic, and do not prefer a video for coming first or second. Also say if the two tell their stories the same way (same opening, same images). "
+                f'X lesson: "{lx}". Y lesson: "{ly}". '
+                'Return JSON: {"x": {"meaning": 0, "variety": 0, "motion": 0, "story": 0}, "y": {"meaning": 0, "variety": 0, "motion": 0, "story": 0}, '
+                '"same_way": false, "why": "two sentences"}')
+    la = b.get("meaning") or b.get("text", "")[:300]; lb = sc.get("meaning") or st.get("benefit", "")[:300]
     from llm import _gemini_models, _json_from, _post
-    r = None; n = 0
-    for rnd in range(2):
-        ms = _gemini_models(key) + ["gemini-flash-lite-latest", "gemini-flash-latest"]
-        for model in [m for m in ms if "lite" in m] + [m for m in ms if "lite" not in m]:
-            n += 1
-            if n > 3: break                                     # سقف الطلبات
-            try:
-                body, _ = _post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                                {"contents": [{"role": "user", "parts": parts}], "generationConfig": {"temperature": .2, "responseMimeType": "application/json"}},
-                                {"x-goog-api-key": key}, timeout=200)
-                d = json.loads(body); r = _json_from("".join(p.get("text", "") for p in d["candidates"][0]["content"]["parts"] if not p.get("thought"))); r["by"] = model; break
-            except Exception as e: print("مقارنة:", model, str(e)[:120])
-        if r or n > 3: break
-        time.sleep(40)
-    if not r: res["reason"] = "Gemini did not answer"; json.dump(res, open(os.path.join(out, "baseline_compare.json"), "w")); print("المقارنة: Gemini لم يرد"); return res
-    def tot(x): return round(sum(float((r.get(x) or {}).get(k, 0)) for k in ("meaning", "variety", "motion", "story")), 1)
-    ta, tb = tot("a"), tot("b"); ma, mb = float((r.get("a") or {}).get("meaning", 0)), float((r.get("b") or {}).get("meaning", 0))
-    better = tb >= ta and mb >= ma and not r.get("repeats_a") and "weaker" not in str(r.get("verdict", "")).lower()
-    r.update({"total_a": ta, "total_b": tb, "better": better, "baseline": b.get("lesson"), "requests": n})
+    n = [0]
+    def ask(fx, fy, lx, ly):
+        parts = [{"text": ask_text(lx, ly)}, {"text": f"Video X, {len(fx)} frames in order:"}] + [_img(f) for f in fx] + [{"text": f"Video Y, {len(fy)} frames in order:"}] + [_img(f) for f in fy]
+        for rnd in range(2):
+            ms = _gemini_models(key) + ["gemini-flash-lite-latest", "gemini-flash-latest"]
+            for model in [m for m in ms if "lite" in m] + [m for m in ms if "lite" not in m]:
+                if n[0] >= 4: return None                       # سقف: 2 طلبات عادةً، 4 على الأكثر
+                n[0] += 1
+                try:
+                    body, _ = _post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                                    {"contents": [{"role": "user", "parts": parts}], "generationConfig": {"temperature": .2, "responseMimeType": "application/json"}},
+                                    {"x-goog-api-key": key}, timeout=200)
+                    d = json.loads(body); r_ = _json_from("".join(p.get("text", "") for p in d["candidates"][0]["content"]["parts"] if not p.get("thought"))); r_["by"] = model; return r_
+                except Exception as e: print("مقارنة:", model, str(e)[:120])
+            time.sleep(40)
+        return None
+    r1 = ask(bf, nf, la, lb)                    # المرجع أولًا
+    r2 = ask(nf, bf, lb, la) if r1 else None    # ثم الجديد أولًا: نزيل ميل النموذج لمن يجي الأول
+    if not r1 or not r2:
+        res.update({"reason": "Gemini did not answer both orders", "requests": n[0]}); json.dump(res, open(os.path.join(out, "baseline_compare.json"), "w")); print("المقارنة: ما كملتش"); return res
+    def sc_(r_, side): return {k: float((r_.get(side) or {}).get(k, 0)) for k in K}
+    A = {k: round((sc_(r1, "x")[k] + sc_(r2, "y")[k]) / 2, 2) for k in K}
+    B = {k: round((sc_(r1, "y")[k] + sc_(r2, "x")[k]) / 2, 2) for k in K}
+    ta, tb = round(sum(A.values()), 2), round(sum(B.values()), 2)
+    same = bool(r1.get("same_way")) and bool(r2.get("same_way"))
+    better = tb > ta and B["meaning"] >= A["meaning"] and not same          # «خير منه»: أعلى من المرجع، والمعنى على الأقل قدّو
+    r = {"a": A, "b": B, "repeats_a": same, "verdict": "B better" if better else "B not better", "why": f"{r1.get('why', '')} | {r2.get('why', '')}",
+         "orders": {"baseline_first": r1, "new_first": r2}}
+    r.update({"total_a": ta, "total_b": tb, "better": better, "baseline": b.get("lesson"), "requests": n[0]})
     json.dump(r, open(os.path.join(out, "baseline_compare.json"), "w"), ensure_ascii=False, indent=1)
-    print("المقارنة مع آخر فيديو مقبول:", ta, "←", tb, "| أحسن أو قدّو:", better, "|", r.get("why", "")[:200])
+    print("المقارنة مع آخر فيديو مقبول:", ta, "←", tb, "| أحسن منه:", better, "|", r.get("why", "")[:200])
     return r
 
 

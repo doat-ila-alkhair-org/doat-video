@@ -18,7 +18,12 @@ for q in (5, 9, 14):
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", os.path.join(out, "cover.jpg"), "-vf", "scale=360:-2", "-q:v", str(q), c], check=True)
     if os.path.getsize(c) <= 58 * 1024:
         cover = base64.b64encode(open(c, "rb").read()).decode(); break
-benefit = (st.get("benefit") or "").strip()
+import re
+def drop_cut(t):
+    """القاعدة (مثل الكتابة على الفيديو): الكلمة المقطوعة (تنتهي بـ ـ) تُحذف من العنوان والنص، ولا يتبدل شيء آخر من كلام الشيخ."""
+    t = re.sub(r"(^|\s)\S*ـ[،,.؟!]*(?=\s|$)", r"\1", t)
+    return re.sub(r"\s{2,}", " ", t).strip()
+benefit = drop_cut((st.get("benefit") or "").strip())
 title = benefit if len(benefit) <= 140 else benefit[:137].rsplit(" ", 1)[0] + "…"
 meta = {
     "requestId": rid, "contentId": st["contentId"], "itemId": st["itemId"], "title": title or "فيديو فائدة",
