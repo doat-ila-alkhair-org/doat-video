@@ -7,7 +7,7 @@
 import json, os, re, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOMS = os.path.dirname(HERE); ROOT = os.path.dirname(ROOMS)
 sys.path.insert(0, ROOMS); sys.path.insert(0, HERE)
-from common import norm, sim, PROPHET
+from common import norm, norm_text, sim, PROPHET
 from llm import ask_json, LOG
 from meanings import MEANINGS, ALIASES, ROLES, DISTRACTIONS
 
@@ -16,8 +16,8 @@ L = json.load(open(os.path.join(work, "lesson.json")))
 IDEAS_P = os.path.join(ROOT, "state", "ideas.json")
 IDEAS = json.load(open(IDEAS_P)) if os.path.exists(IDEAS_P) else []
 LESSONS = open(os.path.join(HERE, "LESSONS.md")).read()
-TRIES = int(os.environ.get("SB_TRIES", "4"))
-NO_DRAW = re.compile(PROPHET.pattern + r"|الملائكه|ملائكه|الانبياء|جبريل|الصحابي|صحابي")      # فوائد قائمة على من لا يُرسم: نتركها إن وُجد غيرها
+TRIES = int(os.environ.get("SB_TRIES", "6"))
+NO_DRAW = re.compile(PROPHET.pattern + r"|صلي الله عليه|الملائكه|ملائكه|الانبياء|جبريل|الصحابي|صحابي")      # فوائد قائمة على من لا يُرسم: نتركها إن وُجد غيرها
 
 CHOOSE_SYS = """أنت مخرج فيديو دعوي قصير (30 إلى 45 ثانية) بأسلوب موشن سينمائي: فضاء من نور، أشخاص من نور بلا وجوه، قلب كل شخص جوهرة،
 خيوط نور تربط الناس، أشياء تجرّ الإنسان (هواتف، مال، ظلال)، دخول الكاميرا إلى القلب، بذرة نور تنبت شجرة، حلقة نور تحمي.
@@ -34,7 +34,7 @@ if step == "choose":
     for k in range(3):     # مقطع يحكي قصة صحابي أو نبي أو ملائكة: لا يُرسم ولو بلا وجه، نختار فائدة أخرى
         CH = choose(work, L, CHOOSE_SYS, avoid=used, prefer_not=NO_DRAW)
         q = " ".join(CH["sentences"][0]["words"])
-        if not NO_DRAW.search(norm(q)): sys.exit(0)
+        if not NO_DRAW.search(norm_text(q)): sys.exit(0)
         print("المقطع يحكي عن من لا يُرسم: نختار فائدة أخرى", flush=True)
         used.append(CH.get("benefitId")); os.remove(os.path.join(work, "choice.json"))
     sys.exit("لا فائدة تصلح للرسم في هذا الدرس")
@@ -111,7 +111,7 @@ def validate(sb):
 
 acts = "\n".join(f"- {k}: {v[0]}" + (" (needs target)" if v[1] else "") for k, v in MEANINGS.items())
 recent = "\n".join(f"- {i.get('idea')} [cast {i.get('cast')}, pull: {i.get('distraction')}]" for i in IDEAS[-6:]) or "- none"
-prophet = bool(PROPHET.search(norm(quote)))
+prophet = bool(PROPHET.search(norm_text(quote)))
 SYS = f"""You write the storyboard of a 30-45 s vertical cinematic motion video for an Islamic reminder. The sheikh's recorded words play as audio and appear as captions.
 The world: deep green space, human figures made of light (faceless, ordinary people of today), each heart a faceted golden gem; threads of light link people.
 
@@ -122,6 +122,7 @@ Other rules:
 {acts}
 - Cast: "a" (the main person, drawn on the left) and optionally "b" (a second person, on the right). Roles: {", ".join(ROLES)}. Use "b": null for a lesson about one person and their own heart.
 - "distraction" (what pulls a person away, used by 'distract'): {", ".join(DISTRACTIONS)}. phones = screens and distractions, coins = money and the world, shadows = desires and heedlessness.
+- With a solo cast ("b": null) you may NOT use {", ".join(sorted(TARGET))} (they need two people).
 - 'dive' goes into the heart of b (or of a when alone). While inside, only {", ".join(sorted(INSIDE_OK))} are visible; leave with pull_out, guard or hold.
 - Each beat starts at a phrase: "at" = its first 2-3 words copied exactly from the quote, in order. The first beat starts at the first word. A new beat every 5 to 10 words. Never more than 14 words without one; count the words.
 - Story with a turn: setup (what the sheikh names), the problem growing, a clear turning point, the answer. End on the warmest moment, held: hold, guard, ignite or grow.

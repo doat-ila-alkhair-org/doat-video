@@ -24,6 +24,11 @@ def norm(w):
     return re.sub(r"[^\u0621-\u064A0-9]", "", w)
 
 
+def norm_text(t):
+    """تطبيع نص كامل كلمة كلمة (norm وحدها تحذف الفراغات، فلا تصلح للبحث بعبارات من عدة كلمات)."""
+    return " ".join(x for x in (norm(w) for w in str(t).split()) if x)
+
+
 def sim(a, b):
     if not a or not b: return 0.
     if a == b: return 1.

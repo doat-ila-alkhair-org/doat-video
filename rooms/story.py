@@ -6,7 +6,7 @@ python3 rooms/story.py work --fix "…"  → يعيد كتابة السينار�
 import json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "cast"))
-from common import norm, sim, PROPHET
+from common import norm, norm_text, sim, PROPHET
 from llm import ask_json, LOG
 from actions import ACTIONS, TARGET_ANCHORS, DISTRACT_ACTS, SAD_ACTS, TURN_ACTS, PAYOFF_ACTS
 from rig import ROLES, PROPS
@@ -29,7 +29,7 @@ PREV = ""
 if FIX and os.path.exists(os.path.join(work, "scenario.json")):
     _p = json.load(open(os.path.join(work, "scenario.json")))
     if _p.get("scenes"): PREV = re.sub(r',\s*"_w":\s*\d+', "", json.dumps({k: _p[k] for k in ("story_ar", "silent_expect", "cast", "scenes", "turn") if k in _p}, ensure_ascii=False))
-prophet = bool(PROPHET.search(norm(quote)))
+prophet = bool(PROPHET.search(norm_text(quote)))
 
 # ── ٢) السيناريو ──
 acts = "\n".join(f"- {k}: {v[4]}" + (" (target required)" if v[1] else "") + (" (prop required)" if v[2] else "") for k, v in ACTIONS.items())

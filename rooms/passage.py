@@ -2,7 +2,7 @@
 مشترك بين طريق الشخصيات وطريق الموشن؛ كل طريق يعطي ميزانه للاختيار."""
 import json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import norm, sim
+from common import norm, norm_text, sim
 from llm import ask_json, LOG
 
 STORY_SYS = """أنت مخرج فيديو دعوي قصير (30 إلى 45 ثانية) يرسم قصة بشخصيات مسطحة بلا وجوه تشرح فائدة واحدة من كلام الشيخ.
@@ -21,7 +21,7 @@ def choose(work, L, sys_prompt, avoid=(), prefer_not=None):
     def find(quote, ids): return find_in(segs, quote, ids)
     timed = [b for b in L["benefits"] if b.get("s") is not None and b.get("e") is not None and b["id"] not in avoid]
     if L["itemId"] != "auto": timed = [b for b in timed if b["id"] == L["itemId"]] or timed
-    elif prefer_not is not None: timed = [b for b in timed if not prefer_not.search(norm(b.get("text", "")))] or timed
+    elif prefer_not is not None: timed = [b for b in timed if not prefer_not.search(norm_text(b.get("text", "")))] or timed
     cands = []
     for b in timed[:40]:
         ids = [s["i"] for s in segs if s["e"] > b["s"] - 15000 and s["s"] < b["e"] + 15000]
