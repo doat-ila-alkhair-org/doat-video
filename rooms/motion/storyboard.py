@@ -31,8 +31,13 @@ CHOOSE_SYS = """أنت مخرج فيديو دعوي قصير (30 إلى 45 ثا�
 if step == "choose":
     from passage import choose
     used = [i.get("benefitId") for i in IDEAS if i.get("contentId") == L["contentId"] and i.get("benefitId")]
-    choose(work, L, CHOOSE_SYS, avoid=used, prefer_not=NO_DRAW)
-    sys.exit(0)
+    for k in range(3):     # مقطع يحكي قصة صحابي أو نبي أو ملائكة: لا يُرسم ولو بلا وجه، نختار فائدة أخرى
+        CH = choose(work, L, CHOOSE_SYS, avoid=used, prefer_not=NO_DRAW)
+        q = " ".join(CH["sentences"][0]["words"])
+        if not NO_DRAW.search(norm(q)): sys.exit(0)
+        print("المقطع يحكي عن من لا يُرسم: نختار فائدة أخرى", flush=True)
+        used.append(CH.get("benefitId")); os.remove(os.path.join(work, "choice.json"))
+    sys.exit("لا فائدة تصلح للرسم في هذا الدرس")
 
 # ── كتابة السيناريو ──
 CH = json.load(open(os.path.join(work, "choice.json"))); meaning = CH["sentences"][0]["meaning"]
@@ -45,11 +50,12 @@ EXIT = {"pull_out", "guard", "hold"}
 ENDS = {"hold", "guard", "ignite", "grow"}
 
 
-def pos(ph):
+def pos(ph, start=0):
+    """مكان العبارة في المقطع، بعد مكان المعنى السابق (العبارات قد تتكرر في كلام الشيخ)."""
     q = [norm(x) for x in str(ph).split() if norm(x)][:3]
     if not q: return None, 0
     best, k0 = 0, 0
-    for k in range(len(NW)):
+    for k in range(start, len(NW)):
         s_ = sum(sim(a, b) for a, b in zip(q, NW[k:k + len(q)])) / len(q)
         if s_ > best: best, k0 = s_, k
     return k0, best
@@ -76,7 +82,7 @@ def validate(sb):
         if sub not in ("a", "b", "idea", None): E.append(f"beat {i}: subject must be a, b or idea")
         if solo and (sub == "b" or tg == "b" or m in TARGET): E.append(f"beat {i}: '{m}' needs a second person, but cast has only a")
         if m in TARGET and not solo and (tg not in ("a", "b") or tg == sub): E.append(f"beat {i}: '{m}' needs a target (a or b, not the subject)")
-        k, sc = pos(b.get("at", ""))
+        k, sc = pos(b.get("at", ""), last + 1)
         if k is None or sc < .72: E.append(f"beat {i}: 'at' must copy 2-3 words exactly from the quote ('{b.get('at')}' not found)"); continue
         if k <= last: E.append(f"beat {i}: 'at' must come after the previous beat in the quote")
         if i == 0 and k > 2: E.append("beat 0 must start at the first word of the quote")
@@ -159,7 +165,8 @@ for b in sb["beats"]:
     for k_ in ("subject", "target"):
         if b.get(k_) in ALIASES: b[k_] = ALIASES[b[k_]]
 # اللقطات الثابتة والمقطع القصير يختارهما الكود: 6 لحظات موزعة على المعاني، بعد بداية كل معنى بقليل
-tb = [WORDS[pos(b["at"])[0]]["t"] / 1000. for b in sb["beats"]]
+tb, k_ = [], -1
+for b in sb["beats"]: k_ = pos(b["at"], k_ + 1)[0]; b["word"] = k_; tb.append(WORDS[k_]["t"] / 1000.)   # مكان كل معنى يُحفظ للرسام
 pick = [round(len(tb) * f) for f in (0, .17, .34, .5, .67, .84)]
 sb["stills"] = [round(tb[min(i, len(tb) - 1)] + (1.2 if i else .1), 2) for i in pick]
 sb["stills_expect"] = [sb["beats"][min(i, len(tb) - 1)].get("shows", "") for i in pick]

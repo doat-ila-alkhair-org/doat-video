@@ -31,16 +31,19 @@ def glow(c, a, sigma):
 # ── الإيقاع: كل معنى يبدأ عند كلمته ──
 from common import norm, sim
 NW = [norm(w["w"]) for w in WORDS]
-def at_word(ph):
+def at_word(ph, start=0):
     q = [norm(x) for x in str(ph).split() if norm(x)][:3]
     best, k0 = 0, 0
-    for k in range(len(NW)):
+    for k in range(start, len(NW)):
         s_ = sum(sim(a, b) for a, b in zip(q, NW[k:k + len(q)])) / max(1, len(q))
         if s_ > best: best, k0 = s_, k
     return k0
-BEATS = []
+BEATS = []; _k = -1
 for b in SB["beats"]:
-    b = dict(b); b["t"] = wt(at_word(b["at"])) if b.get("at") else 0.
+    b = dict(b)
+    if isinstance(b.get("word"), int): _k = b["word"]                     # مكان محفوظ من كاتب السيناريو
+    elif b.get("at"): _k = at_word(b["at"], _k + 1)
+    b["t"] = wt(_k) if b.get("at") or isinstance(b.get("word"), int) else 0.
     for k_ in ("subject", "target"):
         if b.get(k_) in ALIASES: b[k_] = ALIASES[b[k_]]
     BEATS.append(b)
