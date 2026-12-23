@@ -3,13 +3,13 @@
  "text": {
   "order": [
    "gemini",
-   "github",
    "pollinations"
   ],
   "gemini_model": "gemini-flash-latest",
   "github_model": "openai/gpt-4.1-mini",
   "geminiRounds": 4,
-  "geminiWait": 60
+  "geminiWait": 60,
+  "_note_github": "GitHub Models توقف في 30 جويلية 2026: لا نعتمد عليه."
  },
  "image": {
   "order": [
