@@ -16,6 +16,7 @@ work, OUT = sys.argv[1], sys.argv[2]; os.makedirs(OUT, exist_ok=True)
 STILLS = "--stills" in sys.argv; NOCAP = "--nocap" in sys.argv; CLIP = sys.argv[sys.argv.index("--clip") + 1: sys.argv.index("--clip") + 3] if "--clip" in sys.argv else None
 st = json.load(open(os.path.join(work, "story.json"))); SB = json.load(open(os.path.join(work, "storyboard.json")))
 WORDS = [w for s in st["sentences"] for w in s["words"]]; VOICE_END = st["durationMs"] / 1000.
+QIYAM_HANDS = ((BRAND.get("sheikhs") or {}).get(st.get("sheikh", ""), {}) or {}).get("qiyam_hands") or BRAND.get("qiyam_hands")   # folded | sides | None (القيام لا يظهر)
 HOLD, OUTRO = 1.3, 1.6
 VOICE_END = min(VOICE_END, WORDS[-1]["e"] / 1000. + .35)          # الصمت يتحسب من آخر كلمة، ماشي من آخر الملف
 END = VOICE_END + HOLD + OUTRO - .4

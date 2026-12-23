@@ -274,7 +274,15 @@ POSES = {
     # قاعد على طرف الفراش، رجليه على الأرض (الفراش علوه .26)
     "edge": {"head": (-.01, -.685), "neck": (-.02, -.605), "sh": (-.02, -.57), "el": (.06, -.42), "ha": (.17, -.29), "hip": (0, -.27), "kn": (.2, -.27), "ft": (.22, 0)},
 }
-PRAYER = ["qiyam", "ruku", "stand", "kneel", "sujud", "julus", "sujud", "julus"]
+PRAYER_FULL = ["qiyam", "ruku", "stand", "kneel", "sujud", "julus", "sujud", "julus"]
+QIYAM_HANDS = None          # يُربط من الرسام: folded | sides | None
+
+
+def prayer_seq():
+    """ترتيب الصلاة: ركوع، اعتدال، سجود، جلوس، سجود. القيام يظهر فقط إذا حدّد الشيخ وضع اليدين؛ وإلا نبدأ من الركوع."""
+    if QIYAM_HANDS == "folded": return PRAYER_FULL
+    if QIYAM_HANDS == "sides": return ["stand"] + PRAYER_FULL[1:]
+    return PRAYER_FULL[1:]
 STEP = {"kneel": .35}          # الانتقال للسجود قصير
 
 
@@ -458,7 +466,7 @@ def pray(c, O, cam, k, t, a=1.):
     _beam(c, O, cam, (40, -470), (40, y), 120, 300, a * .8)
     mat(c, O, cam, x - 120, x + 520, y, a)
     _motes(c, O, cam, t, a, 22)
-    person(c, O, cam, wpose(seq_pose(PRAYER, min(1., k / .92)), x, y, h), h, CREAM, a)
+    person(c, O, cam, wpose(seq_pose(prayer_seq(), min(1., k / .92)), x, y, h), h, CREAM, a)
     _box("obj", [_p(O, -340, -230, cam), _p(O, 320, 440, cam)])
 
 
@@ -471,8 +479,8 @@ def imitate(c, O, cam, k, t, a=1.):
     mat(c, O, cam, xa - 110, xa + 470, y, a)
     _motes(c, O, cam, t, a, 18)
     ua = min(1., k / .86); uc = min(1., max(0., (k - .08) / .86))          # الصغير يبدأ بعد الكبير ويوصل لنفس الوقفة
-    person(c, O, cam, wpose(seq_pose(PRAYER, uc), xc, y, hc), hc, GOLD_L, a, z=zc)
-    person(c, O, cam, wpose(seq_pose(PRAYER, ua), xa, y, ha), ha, CREAM, a)
+    person(c, O, cam, wpose(seq_pose(prayer_seq(), uc), xc, y, hc), hc, GOLD_L, a, z=zc)
+    person(c, O, cam, wpose(seq_pose(prayer_seq(), ua), xa, y, ha), ha, CREAM, a)
     _box("obj", [_p(O, -470, -180, cam, zc), _p(O, 320, 440, cam)])
 
 
