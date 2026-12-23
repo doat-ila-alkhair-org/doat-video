@@ -1,6 +1,6 @@
 """اختيار درس عام جديد آليًا (للتجربة وللخدمة): يقرأ الصفحات العامة للموقع (قراءة فقط، GET)، ويختار درسًا عامًا في المسجد
 فيه تفريغ بتوقيت وفوائد، ولم يُصنع منه فيديو قريبًا (state/ideas.json). لا يكتب شيئًا في الموقع.
-python3 rooms/discover.py <work>   → يطبع contentId، ويكتب work/discover.json (ما جُرّب وما اختير)"""
+python3 rooms/discover.py <work>   → يطبع حتى 3 دروس مرشحة (سطر لكل واحد)، ويكتب work/discover.json (ما جُرّب وما اختير)"""
 import json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import SITE, get
@@ -30,7 +30,7 @@ for path in ("/", "/lessons", "/contents", "/durus"):
         html = get(SITE + path, binary=True, timeout=60).decode("utf8", "ignore"); n0 = len(ids)
         ids += IDRE.findall(html); tried.append([path, "ok", len(ids) - n0])
     except Exception as e: tried.append([path, str(e)[:80]])
-seen, pick = set(), None
+seen, picks = set(), []
 for cid in ids:
     if cid in seen or cid in recent: continue
     seen.add(cid)
@@ -40,7 +40,9 @@ for cid in ids:
     c, mat = m.get("content", {}), m.get("material", {})
     nb = len([b for b in mat.get("benefit", []) if b.get("startMs") is not None]); ns = len(mat.get("segment", []))
     tried.append([cid, c.get("visibility"), c.get("kind"), ns, nb])
-    if c.get("visibility") == "public" and c.get("kind") != "council" and ns > 50 and nb >= 3: pick = cid; break
-json.dump({"tried": tried, "pick": pick, "found": len(seen)}, open(os.path.join(work, "discover.json"), "w"), ensure_ascii=False, indent=1)
-if not pick: sys.exit("لم نجد درسًا عامًا جديدًا")
-print(pick)
+    if c.get("visibility") == "public" and c.get("kind") != "council" and ns > 50 and nb >= 3:
+        picks.append(cid)
+        if len(picks) >= 3: break
+json.dump({"tried": tried, "picks": picks, "found": len(seen)}, open(os.path.join(work, "discover.json"), "w"), ensure_ascii=False, indent=1)
+if not picks: sys.exit("لم نجد درسًا عامًا جديدًا")
+print("\n".join(picks))

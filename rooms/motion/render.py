@@ -456,6 +456,7 @@ class Face:
     def __init__(self, path):
         blob = hb.Blob.from_file_path(path); face = hb.Face(blob); self.hb = hb.Font(face); self.upem = face.upem; self.tf = skia.Typeface.MakeFromFile(path)
     def blob(self, text, size):
+        text = text or " "
         buf = hb.Buffer(); buf.add_str(text); buf.guess_segment_properties(); hb.shape(self.hb, buf, {})
         k = size / self.upem; x = 0; g = []; p = []
         for i, q in zip(buf.glyph_infos, buf.glyph_positions):

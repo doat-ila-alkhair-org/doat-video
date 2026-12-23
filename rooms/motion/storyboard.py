@@ -30,7 +30,7 @@ CHOOSE_SYS = """أنت مخرج فيديو دعوي قصير (30 إلى 45 ثا�
 if step == "choose":
     from passage import choose
     used = [i.get("benefitId") for i in IDEAS if i.get("contentId") == L["contentId"] and i.get("benefitId")]
-    choose(work, L, CHOOSE_SYS, avoid=used)
+    choose(work, L, CHOOSE_SYS, avoid=used, prefer_not=PROPHET)
     sys.exit(0)
 
 # ── كتابة السيناريو ──

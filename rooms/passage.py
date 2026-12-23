@@ -15,12 +15,13 @@ STORY_SYS = """أنت مخرج فيديو دعوي قصير (30 إلى 45 ثان
 أعد JSON فقط."""
 
 
-def choose(work, L, sys_prompt, avoid=()):
-    """avoid: فوائد استُعملت من قبل (لا نعيدها)."""
+def choose(work, L, sys_prompt, avoid=(), prefer_not=None):
+    """avoid: فوائد استُعملت من قبل (لا نعيدها). prefer_not: نمط فوائد نتركها إن وُجد غيرها (قصص النبي ﷺ والصحابة: لا تُرسم)."""
     segs = L["segments"]; cpath = os.path.join(work, "choice.json")
     def find(quote, ids): return find_in(segs, quote, ids)
     timed = [b for b in L["benefits"] if b.get("s") is not None and b.get("e") is not None and b["id"] not in avoid]
     if L["itemId"] != "auto": timed = [b for b in timed if b["id"] == L["itemId"]] or timed
+    elif prefer_not is not None: timed = [b for b in timed if not prefer_not.search(norm(b.get("text", "")))] or timed
     cands = []
     for b in timed[:40]:
         ids = [s["i"] for s in segs if s["e"] > b["s"] - 15000 and s["s"] < b["e"] + 15000]

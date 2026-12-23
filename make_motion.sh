@@ -7,10 +7,16 @@ set -euo pipefail
 CID="$1"; IID="$2"; WORK="$3"; OUT="$4"; MODE="${5:-full}"
 mkdir -p "$WORK" "$OUT"; export USAGE_LOG="$PWD/$WORK/usage.jsonl"; : > "$USAGE_LOG"
 T0=$(date +%s); lap(){ echo "$1 $(( $(date +%s) - T0 ))" >> "$WORK/times.txt"; }
-if [ "$CID" = "auto" ]; then CID=$(python3 rooms/discover.py "$WORK"); echo "الدرس المختار آليًا: $CID"; fi
-python3 rooms/listen.py "$CID" "$IID" "$WORK"; lap listen
-[ -f "$WORK/choice.json" ] || python3 rooms/motion/storyboard.py "$WORK" choose; lap choose
-python3 rooms/script.py "$WORK"; lap timing                       # توقيت كل كلمة من choice.json
+if [ "$CID" = "auto" ]; then CANDS=$(python3 rooms/discover.py "$WORK"); else CANDS="$CID"; fi
+OKL=""
+for CID in $CANDS; do                                              # درس ما يصلحش (صوت ناقص، لا فائدة): نجرب اللي بعده
+  echo "الدرس: $CID"
+  python3 rooms/listen.py "$CID" "$IID" "$WORK" || continue; lap listen
+  [ -f "$WORK/choice.json" ] || python3 rooms/motion/storyboard.py "$WORK" choose || { rm -f "$WORK/choice.json"; continue; }; lap choose
+  if python3 rooms/script.py "$WORK"; then OKL=1; lap timing; break; fi   # توقيت كل كلمة من choice.json
+  [ "$CANDS" = "$CID" ] && break; rm -f "$WORK/choice.json"
+done
+[ -n "$OKL" ] || { lap no_lesson; echo "لا درس صالح: لا فيديو"; exit 3; }
 if [ ! -f "$WORK/storyboard.json" ]; then
   python3 rooms/motion/storyboard.py "$WORK" write || { lap storyboard_failed; exit 3; }
 fi
