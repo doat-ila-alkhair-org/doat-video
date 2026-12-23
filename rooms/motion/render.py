@@ -5,14 +5,17 @@ import json, math, os, random, re, subprocess, sys, wave
 import numpy as np, skia, uharfbuzz as hb
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(HERE))
-from meanings import MEANINGS
+from meanings import MEANINGS, ALIASES, ROLES
+BRAND = json.load(open(os.path.join(os.path.dirname(HERE), "config.json"))).get("brand", {})
 
 W, H = 1080, 1920; FPS = 30; SH = 1300                    # الصورة فوق صندوق الكتابة
 work, OUT = sys.argv[1], sys.argv[2]; os.makedirs(OUT, exist_ok=True)
 STILLS = "--stills" in sys.argv; CLIP = sys.argv[sys.argv.index("--clip") + 1: sys.argv.index("--clip") + 3] if "--clip" in sys.argv else None
 st = json.load(open(os.path.join(work, "story.json"))); SB = json.load(open(os.path.join(work, "storyboard.json")))
 WORDS = [w for s in st["sentences"] for w in s["words"]]; VOICE_END = st["durationMs"] / 1000.
-HOLD, OUTRO = 2.6, 2.2; END = VOICE_END + HOLD + OUTRO - .4
+HOLD, OUTRO = 1.3, 1.6
+VOICE_END = min(VOICE_END, WORDS[-1]["e"] / 1000. + .35)          # الصمت يتحسب من آخر كلمة، ماشي من آخر الملف
+END = VOICE_END + HOLD + OUTRO - .4
 def wt(k): return WORDS[min(max(0, k), len(WORDS) - 1)]["t"] / 1000.
 
 def col(r, g, b, a=255): return (a << 24) | (r << 16) | (g << 8) | b
@@ -37,7 +40,12 @@ def at_word(ph):
     return k0
 BEATS = []
 for b in SB["beats"]:
-    b = dict(b); b["t"] = wt(at_word(b["at"])) if b.get("at") else 0.; BEATS.append(b)
+    b = dict(b); b["t"] = wt(at_word(b["at"])) if b.get("at") else 0.
+    for k_ in ("subject", "target"):
+        if b.get(k_) in ALIASES: b[k_] = ALIASES[b[k_]]
+    BEATS.append(b)
+CAST = SB.get("cast") or {"a": "adult", "b": "child"}
+DISTRACT = SB.get("distraction", "phones")
 BEATS.sort(key=lambda b: b["t"])
 for i, b in enumerate(BEATS): b["t1"] = BEATS[i + 1]["t"] if i + 1 < len(BEATS) else VOICE_END + HOLD
 def since(meaning, subj=None, t=0.):
@@ -56,7 +64,13 @@ rnd = random.Random(7)
 STARS = [(rnd.uniform(-4000, 4000), rnd.uniform(-4000, 4000), rnd.uniform(800, 6000), rnd.random()) for _ in range(420)]
 DUST = [(rnd.uniform(-1600, 1600), rnd.uniform(-1500, 1500), rnd.uniform(-900, 700), rnd.random()) for _ in range(90)]
 HP, HC = np.array([-210., -150., 0.]), np.array([170., 40., 0.])          # قلب الوالد وقلب الولد (في الصدر)
-FIG_P, FIG_C = 640., 400.                                                    # طول الشخصين
+SOLO = not (SB.get("cast") or {"b": "child"}).get("b")                          # درس عن شخص واحد وقلبه
+if SOLO:
+    HP = np.array([-40., -150., 0.]); HC = HP.copy()
+    for b in BEATS:
+        if b["meaning"] in ("dim", "dive", "ignite", "feed_shell"): b["subject"] = "b"     # قلب الشخص الوحيد
+FIG_P, FIG_C = float(ROLES.get(SB.get("cast", {}).get("a", "adult"), 640)), float(ROLES.get(SB.get("cast", {}).get("b", "child"), 400))
+if FIG_C >= FIG_P - 40: HC[1] = HP[1] + (FIG_P - FIG_C) * .35                   # إذا كانا بنفس الطول: قلبهما في نفس المستوى تقريبًا
 NET = []
 for i in range(40):
     x, y, z = rnd.uniform(-2300, 2300), rnd.uniform(-1500, 1700), rnd.uniform(-300, 1600)
@@ -181,9 +195,10 @@ def figure(c, hx, hy, h, color, a, bow=0., lean=0., arm=0., face=1, reach=0., ph
         px_, py_ = x0 + f * h * .1, hy - h * .07
         arm_to(front, px_ + f * h * .02, py_); arm_to(back, px_ - f * h * .02, py_ + h * .01)
     else:
-        ex = x0 + front * (h * .14 + reach * h * .26); ey = hy + h * .22 * (1 - reach) - reach * h * .02
-        arm_to(front, ex, ey)
-        if arm <= 0: arm_to(back, x0 + back * h * .14, hy + h * .22)
+        if arm <= 0:
+            ex = x0 + front * (h * .14 + reach * h * .26); ey = hy + h * .22 * (1 - reach) - reach * h * .02
+            arm_to(front, ex, ey)
+        arm_to(back, x0 + back * h * .14, hy + h * .22)          # الذراع البعيدة على جنبها (الحضن تُرسم الذراع القريبة وحدها)
     c.drawCircle(hx_, hy_, r, P(color, a * .3)); c.drawCircle(hx_, hy_, r, P(color, a * .9, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1.2, h * .007)))
     c.drawCircle(hx_, hy_, r * 1.1, glow(color, a * .25, r * .5))
     return (x0 + f * h * .1, hy - h * .07)
@@ -200,11 +215,35 @@ def phone_icon(c, x, y, w_, h_, a, k=0.):
 def embrace_arm(c, pp, pc, a):
     """ذراع الوالد من كتفه تلفّ كتفي الولد."""
     hP, hC = FIG_P * pp[2], FIG_C * pc[2]
-    s0 = (pp[0] + hP * .12, pp[1] - hP * .15); e0 = (pc[0] + hC * .12, pc[1] - hC * .14)
-    ap = skia.Path(); ap.moveTo(*s0); ap.cubicTo(s0[0] + hP * .08, s0[1] + hP * .02, e0[0] - hC * .18, e0[1] - hC * .06, *e0)
+    s0 = (pp[0] + hP * .12, pp[1] - hP * .14); e0 = (pc[0] + hC * .16, pc[1] - hC * .02)     # من الكتف القريب، يلف ظهر الولد، واليد على جنبه البعيد
+    ap = skia.Path(); ap.moveTo(*s0); ap.cubicTo(s0[0] + hP * .1, s0[1] - hP * .02, e0[0] + hC * .08, e0[1] - hC * .2, *e0)
     c.drawPath(ap, P(CREAM, a * .7, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1.5, hP * .012), StrokeCap=skia.Paint.kRound_Cap))
     c.drawPath(ap, glow(CREAM, a * .25, hP * .01))
     c.drawCircle(e0[0], e0[1], hP * .016, P(CREAM, a * .7))
+
+TREE = []
+def _branches(x, y, ang, L, depth, out):
+    if depth == 0: out.append(("leaf", x, y)); return
+    x2, y2 = x + math.sin(ang) * L, y - math.cos(ang) * L; out.append(("br", x, y, x2, y2, depth))
+    for d in (-.45, .38): _branches(x2, y2, ang + d + .08 * (depth % 2), L * .72, depth - 1, out)
+_branches(0., 0., 0., 260., 6, TREE)
+def tree(c, cam, base, grow, wither, t):
+    """شجرة من نور تنبت من بذرة: تكبر بالتدريج، أوراقها ذهبية، وتذبل إذا أُهملت."""
+    if grow <= 0: return
+    n = len(TREE)
+    for i, it in enumerate(TREE):
+        k = cl(grow * 1.25 - i / n * .9)
+        if k <= 0: continue
+        if it[0] == "br":
+            _, x1, y1, x2, y2, d = it
+            p1, p2 = proj(base + np.array([x1, y1, 0]), cam), proj(base + np.array([x1 + (x2 - x1) * k, y1 + (y2 - y1) * k, 0]), cam)
+            if p1 and p2: c.drawLine(p1[0], p1[1], p2[0], p2[1], P(GOLD_L if wither < .5 else col(120, 110, 90), .85 * (1 - .5 * wither), Style=skia.Paint.kStroke_Style, StrokeWidth=max(1.5, d * 3.4 * p1[2]), StrokeCap=skia.Paint.kRound_Cap))
+        else:
+            _, x, y = it; fall = wither * (200 + 80 * math.sin(i)) * cl(wither * 2 - (i % 5) / 5)
+            pr = proj(base + np.array([x, y + fall, 0]), cam)
+            if pr: c.drawCircle(pr[0], pr[1], 9 * pr[2] * k, glow(GOLD_L, .9 * (1 - wither * .7), 4 * pr[2])); c.drawCircle(pr[0], pr[1], 5 * pr[2] * k, P(GOLD, 1 - wither * .6))
+    pb = proj(base, cam)
+    if pb: c.drawCircle(pb[0], pb[1], 30 * pb[2], glow(GOLD_L, .6 * (1 - wither * .5), 14 * pb[2]))
 
 def outside(c, t, cam, S):
     for (x, y, z, k) in STARS:
@@ -231,17 +270,17 @@ def outside(c, t, cam, S):
         if pc0: c.drawCircle(pc0[0] - 100 * pc0[2], pc0[1] - 60 * pc0[2], 420 * pc0[2], glow(GOLD_L, .18 * S["net"], 160 * pc0[2]))
     # الوالد يتجر على مراحل، ثم يتحرر ويقرب
     drag = S["drag"]; app = S["approach"]
-    hp = HP + np.array([-150 * drag, 20 * drag, 160 * drag]) * (1 - app) + np.array([150, 110 + 150 * S["kneel"], 0]) * app   # ينزل على ركبتيه لمستوى ولده
+    hp = HP + np.array([-150 * drag, 20 * drag, 160 * drag]) * (1 - app) + np.array([150 + 110 * S["kneel"], 110 + 150 * S["kneel"], 0]) * app   # ينزل على ركبتيه لمستوى ولده ويلصق فيه
     pp, pc = proj(hp, cam), proj(HC, cam)
     fig_a = S["figs"]
     if pc and S.get("mode") == "dive": fig_a *= cl((2.2 - pc[2]) / 1.2)     # الغوص: الجسم يتلاشى والجوهرة تبقى
-    if pp and S["parent_a"] > 0: figure(c, pp[0], pp[1], FIG_P * pp[2], CREAM, S["parent_a"] * fig_a, bow=S["bow"], lean=.5 * S["bow"], face=1,
-                                        phone=S["distract"], kneel=S["kneel"], arm=S["embrace"])
-    if pc and S["child_a"] > 0: figure(c, pc[0], pc[1], FIG_C * pc[2], GOLD_L, S["child_a"] * fig_a * (.6 + .4 * (1 - S["dim"])), bow=.7 * S["dim"], face=-1,
+    if pp and S["parent_a"] > 0: figure(c, pp[0], pp[1], FIG_P * pp[2], CREAM, S["parent_a"] * fig_a * ((.55 + .45 * (1 - S["dim"])) if SOLO else 1), bow=max(S["bow"], .7 * S["dim"] if SOLO else 0), lean=.5 * S["bow"], face=1,
+                                        phone=S["distract"] if DISTRACT == "phones" else 0., kneel=S["kneel"], arm=S["embrace"])
+    if pc and S["child_a"] > 0 and not SOLO: figure(c, pc[0], pc[1], FIG_C * pc[2], GOLD_L, S["child_a"] * fig_a * (.6 + .4 * (1 - S["dim"])), bow=.7 * S["dim"], face=-1,
                                        reach=S["reach"] * (1 - S["dim"]), lean=.3 * S["reach"] * (1 - S["dim"]))
-    if pp and pc and S["embrace"] > 0: embrace_arm(c, pp, pc, S["embrace"] * fig_a)
+    if pp and pc and S["embrace"] > 0 and not SOLO: embrace_arm(c, pp, pc, S["embrace"] * fig_a)
     # الخيط: يُرسم كخط فقط (لا تعبئة)، يشدّ ويرتعش ويكاد ينقطع
-    if pc and pp and S["thread"] > 0:
+    if pc and pp and S["thread"] > 0 and not SOLO:
         strain = S["strain"]
         mx, my = (pc[0] + pp[0]) / 2, (pc[1] + pp[1]) / 2 + (60 - 55 * strain) * pc[2]
         vib = strain * 10 * pc[2] * math.sin(t * 38)
@@ -267,11 +306,24 @@ def outside(c, t, cam, S):
             a = (S["distract"] if S["scatter"] == 0 else (1 - S["scatter"])) * (.45 + .55 * k)
             w_, h_ = 11 * pr[2], 19 * pr[2]; tx_, ty_ = -math.sin(ang) * 30 * pr[2], math.cos(ang) * 16 * pr[2]
             c.drawLine(pr[0], pr[1], pr[0] - tx_, pr[1] - ty_, P(COLD, a * .3, Style=skia.Paint.kStroke_Style, StrokeWidth=2.5 * pr[2], StrokeCap=skia.Paint.kRound_Cap))
-            phone_icon(c, pr[0], pr[1], w_, h_, a, k)
-        if pp and S["distract"] > 0:      # هاتف بين يديه ورأسه نازل عليه، وضوءه على وجهه
+            if DISTRACT == "coins":
+                r_ = w_ * .8; c.drawCircle(pr[0], pr[1], r_ * 1.8, glow(col(240, 200, 90), a * .3, r_))
+                c.drawOval(skia.Rect(pr[0] - r_, pr[1] - r_ * .75, pr[0] + r_, pr[1] + r_ * .75), P(col(214, 168, 62), a))          # قطعة نقدية مائلة
+                c.drawOval(skia.Rect(pr[0] - r_ * .7, pr[1] - r_ * .5, pr[0] + r_ * .7, pr[1] + r_ * .5), P(col(150, 105, 30), a, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1, r_ * .12)))
+                c.drawCircle(pr[0] - r_ * .35, pr[1] - r_ * .3, r_ * .18, P(col(255, 240, 190), a))
+            elif DISTRACT == "shadows":
+                c.drawCircle(pr[0], pr[1], w_ * 2.2, glow(col(30, 10, 40), a * .8, w_ * 1.2)); c.drawCircle(pr[0], pr[1], w_ * .7, P(col(90, 40, 110), a * .7))
+            else: phone_icon(c, pr[0], pr[1], w_, h_, a, k)
+        if pp and S["distract"] > 0 and DISTRACT == "phones":      # هاتف بين يديه ورأسه نازل عليه، وضوءه على وجهه
             hP = FIG_P * pp[2]; fx_, fy_ = pp[0] + hP * .13, pp[1] - hP * .09
             c.drawCircle(fx_, fy_ - hP * .12, hP * .14, glow(COLD, .35 * S["distract"], hP * .06))
             phone_icon(c, fx_, fy_, hP * .028, hP * .048, S["distract"], 1.)
+    if S["grow"] > 0 or S["seed"] > 0:     # الشجرة بين الشخصين أو في الوسط
+        base = np.array([HP[0] + 250, HP[1] + FIG_P * .55, 60.]) if SOLO else np.array([(HP[0] + HC[0]) / 2 + 40, HC[1] + FIG_C * .6, 60.])
+        if S["seed"] > 0 and S["grow"] <= 0:
+            pb = proj(base, cam)
+            if pb: c.drawCircle(pb[0], pb[1], 14 * pb[2] * S["seed"], P(GOLD_L)); c.drawCircle(pb[0], pb[1], 40 * pb[2], glow(GOLD_L, .5 * S["seed"], 16 * pb[2]))
+        tree(c, cam, base, S["grow"], S["wither"], t)
     # التحديات: نقاط داكنة تدور، وحلقة نور تحمي الاثنين
     if pc and S["guard"] > 0:
         cxm = (pc[0] + (pp[0] if pp else pc[0])) / 2; cym = pc[1] - 40 * pc[2]
@@ -281,9 +333,10 @@ def outside(c, t, cam, S):
             c.drawCircle(cxm + math.cos(ang) * R * 1.1, cym + math.sin(ang) * R, 14 * pc[2], P(col(120, 90, 160), .25 * S["guard"], Style=skia.Paint.kStroke_Style, StrokeWidth=2))
         c.drawOval(skia.Rect(cxm - 400 * pc[2], cym - 380 * pc[2], cxm + 400 * pc[2], cym + 380 * pc[2]), P(GOLD_L, .5 * S["guard"], Style=skia.Paint.kStroke_Style, StrokeWidth=5 * pc[2]))
     # القلبان (جواهر) في الصدر
-    if pp and S["parent_a"] > 0: gem(c, pp[0], pp[1], 30 * pp[2], CREAM, S["parent_a"], inner=.45 + .4 * (1 - S["distract"]))
-    if pc and S["child_a"] > 0:
-        gem(c, pc[0], pc[1], 24 * pc[2] * (1 + .05 * math.sin(t * 2.4)), GOLD, S["child_a"], inner=.85 * (1 - .8 * S["dim"]) + .6 * S["ignite"], dark_core=.6 * S["dim"])
+    if pp and S["parent_a"] > 0 and not SOLO: gem(c, pp[0], pp[1], 30 * pp[2], CREAM, S["parent_a"], inner=.45 + .4 * (1 - S["distract"]))
+    if SOLO: pc = pp                                     # الشخص الوحيد: قلبه هو اللي يخفت ويشتعل
+    if pc and (S["child_a"] > 0 or SOLO):
+        gem(c, pc[0], pc[1], (30 if SOLO else 24) * pc[2] * (1 + .05 * math.sin(t * 2.4)), GOLD, S["parent_a"] if SOLO else S["child_a"], inner=.85 * (1 - .8 * S["dim"]) + .6 * S["ignite"], dark_core=.6 * S["dim"])
         if S["ignite"] > 0:
             for k in range(10):
                 ang = k * math.pi / 5 + t * .25; L = 24 * pc[2] * (2.5 + 5 * S["ignite"])
@@ -335,9 +388,10 @@ def inside(c, t, S, a=1.):
 
 def state(t):
     S = {}
-    S["child_a"] = ss(prog("appear", t, "child", 1.2)); S["parent_a"] = ss(prog("appear", t, "parent", 1.2))
+    S["child_a"] = .65 + .35 * ss(prog("appear", t, "b", 1.2)); S["parent_a"] = ss(prog("appear", t, "a", 1.2))
+    if SOLO: S["parent_a"] = .65 + .35 * S["parent_a"]   # نور الولد يبان من أول إطار
     S["figs"] = 1.
-    th_ = since("thin", None, t); dm = since("dim", "child", t); bf = since("break_free", None, t); pu = since("pulse", None, t)
+    th_ = since("thin", None, t); dm = since("dim", "b", t); bf = since("break_free", None, t); pu = since("pulse", None, t)
     S["distract"] = ss(prog("distract", t, None, 1.)) * (1 - ss(prog("break_free", t, None, .9)))
     dis = since("distract", None, t)
     S["swarm"] = cl((t - dis["t"]) / 4.) if dis else 0.
@@ -348,13 +402,16 @@ def state(t):
     if bf: S["thread"] = max(S["thread"], .3 + .7 * ss((t - bf["t"]) / 1.2))
     S["scatter"] = prog("break_free", t, None, 1.4); S["bow"] = .8 * S["distract"]
     S["approach"] = spring(prog("approach", t, None, 1.6)) if since("approach", None, t) else 0.
-    S["dim"] = ss(prog("dim", t, "child", 1.4)) * (1 - (ss((t - pu["t"]) / 1.4) if (pu and dm and pu["t"] > dm["t"]) else 0))
+    S["dim"] = ss(prog("dim", t, "b", 1.4)) * (1 - (ss((t - pu["t"]) / 1.4) if (pu and dm and pu["t"] > dm["t"]) else 0))
     S["lit_in"] = ss((t - pu["t"]) / 2.) if pu else 0.
     S["pulse_t"] = (t - pu["t"]) if pu else -1
     S["feed"] = ss(prog("feed_shell", t, None, 3.5)); S["ignite"] = ss(prog("ignite", t, None, 1.6))
     S["guard"] = ss(prog("guard", t, None, 1.6)); S["net"] = ss(prog("pull_out", t, None, 2.)) * (1 - ss(prog("dive", t, None, 1.)) if last_of(("dive",), t) and last_of(("dive",), t)["t"] > (last_of(("pull_out",), t) or {"t": -1})["t"] else 1) if last_of(("pull_out",), t) else 0.
     S["embrace"] = ss(prog("hold", t, None, 1.5)) + ss(prog("guard", t, None, 1.5)) * .8; S["embrace"] = cl(S["embrace"])
     if S["ignite"] > 0: S["dim"] = 0.
+    S["seed"] = ss(prog("plant", t, None, 1.)) if since("plant", None, t) else 0.
+    S["grow"] = ss(prog("grow", t, None, 3.)) if since("grow", None, t) else 0.
+    S["wither"] = ss(prog("wither", t, None, 2.)) if since("wither", None, t) else 0.
     S["reach"] = ss(prog("distract", t, None, 1.)) * (1 - ss(prog("thin", t, None, 1.2))) if since("distract", None, t) else 0.   # الولد يمد يده لأبيه
     S["kneel"] = ss(prog("approach", t, None, 1.4)) if since("approach", None, t) else 0.      # الأب ينزل لمستوى ولده
     return S
@@ -363,6 +420,8 @@ def diamond_path(x, y, r):
     d = skia.Path(); d.moveTo(x, y - r * 1.3); d.lineTo(x + r, y); d.lineTo(x, y + r * 1.3); d.lineTo(x - r, y); d.close(); return d
 
 def draw_world(c, t):
+    global PHRASES
+    if "PHRASES" not in globals(): PHRASES = []
     cam = camera(t); S = state(t); md, k, b = mode(t); S["mode"] = md
     c.drawPaint(skia.Paint(Shader=skia.GradientShader.MakeRadial((W / 2, CY), 1300, [col(6, 22, 18), col(1, 5, 4)], [0, 1])))
     if md in ("outside",):
@@ -373,7 +432,10 @@ def draw_world(c, t):
             r = 24 * pc[2]; c.save(); c.clipPath(diamond_path(pc[0], pc[1], r * .9), skia.ClipOp.kIntersect, True)
             inside(c, t, S, 1.); c.restore()
     elif md == "inside":
-        inside(c, t, S)
+        t_in = b["t"] + 1.3 if b else t
+        z_ = 1 + .18 * ss((t - t_in) / 8.) + sum(.05 * math.exp(-(t - ps) * 3.5) for ps in PHRASES if t >= ps)
+        c.save(); c.translate(W / 2, CY); c.rotate(6 * math.sin((t - t_in) * .35)); c.scale(z_, z_); c.translate(-W / 2, -CY)
+        inside(c, t, S); c.restore()
     elif md == "exit":       # نخرج من القلب: الداخل ينكمش في وجه الجوهرة والكون يبان حوله
         pc = outside(c, t, cam, S)
         gx, gy = (pc[0], pc[1]) if pc else (W / 2, CY)
@@ -415,6 +477,7 @@ def groups():
     if cur: gs.append(cur)
     return gs
 GROUPS = groups(); BOX = (60, 1420, W - 60, 1700)
+PHRASES = [g[0][1]["t"] / 1000. for g in GROUPS]
 def caption(c, t):
     ms = t * 1000; g = next((gr for gr in GROUPS if ms < gr[-1][1]["e"] + 220), None)
     if g is None or ms < g[0][1]["t"] - 300: return
@@ -438,7 +501,7 @@ def caption(c, t):
             x -= wd + sp
         y += size * 1.4
 
-HEAD = PLEX6.blob("دُعاة إلى الخير", 36); _lt = digits(re.sub(r"[.·:;]", "", st["lesson"])).strip()
+HEAD = PLEX6.blob(BRAND.get("channel", ""), 36); _lt = digits(re.sub(r"[.·:;]", "", st["lesson"])).strip()
 SUB = PLEX6.blob((_lt if _lt.startswith("درس") else "من درس " + _lt)[:44], 28); SHEIKH = PLEX6.blob(st["sheikh"][:40], 28)
 def chrome(c):
     c.drawRect(skia.Rect(0, SH, W, H), P(GREEN_D))
@@ -449,7 +512,7 @@ def chrome(c):
 def outro(c, t):
     k = ss((t - (END - OUTRO)) / .6); c.drawPaint(P(CREAM, k))
     if k < .05: return
-    for txt, fs, yy, colr, face in (("دُعاة إلى الخير", 110, 900, col(0, 79, 67), AMIRI), ("اسمع الدرس كاملًا في منصة دعاة إلى الخير", 34, 1010, col(120, 90, 40), PLEX6)):
+    for txt, fs, yy, colr, face in ((BRAND.get("channel", ""), 110, 900, col(0, 79, 67), AMIRI), (BRAND.get("outro_line", ""), 34, 1010, col(120, 90, 40), PLEX6)):
         b, wd = face.blob(txt, fs); c.drawTextBlob(b, W / 2 - wd / 2, yy, P(colr, k))
     gem(c, W / 2, 700, 46, GOLD, k, inner=.8)
 
@@ -473,6 +536,7 @@ with wave.open(st["voice"]) as w: voice = np.frombuffer(w.readframes(w.getnframe
 n = int(END * SR) + SR; mix = np.zeros(n, np.float32); mix[:min(n, len(voice))] += voice[:n]
 def tone(f, sec, amp, decay=3.):
     tt = np.arange(int(sec * SR)) / SR; return ((np.sin(2 * math.pi * f * tt) + .3 * np.sin(2 * math.pi * f * 2.01 * tt)) * np.exp(-tt * decay) * amp).astype(np.float32)
+a = int((END - OUTRO) * SR); x = tone(523, 1.8, .06, 2.); mix[a:a + len(x)] += x[:max(0, n - a)]
 for b in BEATS:       # نغمة ناعمة على كل معنى (تحت صوت الشيخ)
     f = {"ignite": 659, "break_free": 587, "dive": 440, "pull_out": 392, "pulse": 784}.get(b["meaning"])
     if f: a = int(b["t"] * SR); x = tone(f, 1.6, .045); mix[a:a + len(x)] += x[:max(0, n - a)]

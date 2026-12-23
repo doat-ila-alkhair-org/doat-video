@@ -1,11 +1,19 @@
 {
- "contentId": "nOkuyxW2QRHYsxRoTCtH2A",
- "itemId": "ZaEuKyq-v8grINR_98zDpw",
- "mode": "motion",
- "stage": "full",
- "try": 30,
- "note": "عينة 3 المرحلة الأولى: فائدة تربية الأبناء (فيها أشخاص وفعل يُرى). لا ترسل لأحد.",
- "seed": "samples/seed-motion",
- "fix": "",
- "keep": ""
+ "try": 31,
+ "note": "تجربة درس آخر بلا تدخل (لقطات فقط) + العينة 4 مصلحة. لا ترسل لأحد.",
+ "jobs": [
+  {
+   "contentId": "auto",
+   "itemId": "auto",
+   "mode": "motion",
+   "stage": "stills"
+  },
+  {
+   "contentId": "nOkuyxW2QRHYsxRoTCtH2A",
+   "itemId": "ZaEuKyq-v8grINR_98zDpw",
+   "mode": "motion",
+   "stage": "full",
+   "seed": "samples/seed-motion"
+  }
+ ]
 }

@@ -16,85 +16,13 @@ work = sys.argv[1]; FIX = sys.argv[sys.argv.index("--fix") + 1] if "--fix" in sy
 L = json.load(open(os.path.join(work, "lesson.json"))); segs = L["segments"]
 
 
-def find(quote, ids):
-    text = " ".join(segs[i]["text"] for i in ids).split()
-    Q = [norm(x) for x in quote.split() if norm(x)]; T = [norm(x) for x in text]
-    if len(Q) < 5: return None
-    best, at = 0, 0
-    for k in range(0, max(1, len(T) - len(Q) + 1)):
-        sc = sum(sim(a, b) for a, b in zip(Q, T[k:k + len(Q)])) / len(Q)
-        if sc > best: best, at = sc, k
-    return (text[at:at + len(Q)], best) if best >= .72 else None
-
-
-# ── ١) اختيار الفائدة (أو إعادة استعمال الاختيار عند إصلاح السيناريو) ──
+from passage import choose, find_in, STORY_SYS
 cpath = os.path.join(work, "choice.json")
 if FIX and os.path.exists(cpath):
-    CH = json.load(open(cpath)); words = CH["sentences"][0]["words"]; meaning = CH["sentences"][0]["meaning"]
+    CH = json.load(open(cpath))
 else:
-    timed = [b for b in L["benefits"] if b.get("s") is not None and b.get("e") is not None]
-    if L["itemId"] != "auto": timed = [b for b in timed if b["id"] == L["itemId"]] or timed
-    cands = []
-    for b in timed[:40]:
-        ids = [s["i"] for s in segs if s["e"] > b["s"] - 15000 and s["s"] < b["e"] + 15000]
-        if ids: cands.append({"id": b["id"], "benefit": b["text"], "segs": ids,
-                              "text": " ".join(f"[{i} | {round((segs[i]['e'] - segs[i]['s']) / 1000)}s] {segs[i]['text']}" for i in ids)})
-    budget = 7000; listing = []
-    for cnd in cands:
-        block = f"### فائدة {cnd['id']}: {cnd['benefit']}\n{cnd['text']}"
-        if sum(len(x.split()) for x in listing) + len(block.split()) > budget: break
-        listing.append(block)
-    SYS = """أنت مخرج فيديو دعوي قصير (30 إلى 45 ثانية) يرسم قصة بشخصيات مسطحة بلا وجوه تشرح فائدة واحدة من كلام الشيخ.
-اختر فائدة واحدة يمكن رسم معناها بأفعال يومية تُرى بين أشخاص (برّ الوالدين، تربية الأبناء، العطاء، مساعدة محتاج، زيارة، صلة الرحم، ندم وتوبة...).
-رتّب الفوائد بهذا الميزان واختر الأعلى: (١) فيها أشخاص يتعاملون مع بعض، (٢) فيها قبل وبعد واضح يُرى، (٣) لا تقوم على مجرد معنى زمني أو حكم أو اسم.
-تجنب الفوائد التي معناها مواسم أو أشهر أو أوقات، أو أحكام فقهية مجردة، أو أسانيد وتراجم.
-المقطع المنقول يجب أن يقول الفائدة نفسها بكلام الشيخ، ويكون داخل وقت الفائدة؛ لا تنقل إعلانات ولا مواعيد ولا أسماء أشخاص حاضرين ولا شكرًا ولا كلامًا تنظيميًا.
-ثم انقل من التفريغ مقطعًا متصلًا من كلام الشيخ يشرح هذه الفائدة، حرفيًا كما هو، مدته بين 32 و45 ثانية (مدة كل مقطع مكتوبة بجانب رقمه: [رقم | ثوانٍ]).
-تجنب ما لا يُرسم إلا بتصوير النبي ﷺ أو الصحابة أو الأنبياء أو الملائكة، وتجنب ما لا يُرى (أحكام مجردة، أسماء، أسانيد).
-أعد JSON فقط."""
-    USER = ("الدرس: " + L["title"] + "\n" + "\n\n".join(listing) + """
-
-الصيغة:
-{"benefit_id": "...", "seg_from": 0, "seg_to": 0, "quote": "المقطع حرفيًا", "meaning": "معنى الفائدة في سطر بالعربية",
- "why_visual": "لماذا تُرسم بأفعال (سطر)"}""")
-    res, who = ask_json(SYS, USER)
-    if not res: json.dump({"provider": None, "log": LOG[-20:]}, open(cpath, "w"), ensure_ascii=False); sys.exit("الاختيار مؤجل: Gemini لم يرد")
-    a, b = sorted((int(res.get("seg_from", 0)), int(res.get("seg_to", 0))))
-    ben = next((x for x in timed if x["id"] == res.get("benefit_id")), None) or (timed[0] if L["itemId"] != "auto" and timed else None)
-    if ben:   # المقطع لازم يكون في وقت الفائدة نفسها (لا قبلها ولا بعدها)
-        inside = sum(max(0, min(segs[i]["e"], ben["e"] + 4000) - max(segs[i]["s"], ben["s"] - 4000)) for i in range(a, b + 1))
-        total = sum(segs[i]["e"] - segs[i]["s"] for i in range(a, b + 1)) or 1
-        if inside / total < .6:
-            ids_b = [s_["i"] for s_ in segs if s_["e"] > ben["s"] - 2000 and s_["s"] < ben["e"] + 2000]
-            print(f"المقطع خارج وقت الفائدة ({round(100 * inside / total)}%): نأخذ مقاطع الفائدة نفسها", flush=True)
-            a, b = ids_b[0], ids_b[-1]
-            res["quote"] = " ".join(segs[i]["text"] for i in range(a, b + 1))
-    ids = list(range(max(0, a - 1), min(len(segs) - 1, b + 1) + 1))
-    loc = find(str(res.get("quote", "")), ids)
-    if not loc: sys.exit("المقطع غير موجود حرفيًا في التفريغ")
-    words, score = loc; meaning = str(res.get("meaning", ""))[:200]
-    span = (segs[ids[-1]]["e"] - segs[ids[0]]["s"]) / 1000; nw = sum(len(segs[i]["text"].split()) for i in ids)
-    rate = nw / max(1, span); est = len(words) / rate                      # كلمات في الثانية عند هذا الشيخ
-    if est > 47:      # أطول من اللازم: نقص عند علامة وقف قرب 44 ثانية
-        lim = int(44 * rate); cut = max([k for k in range(int(lim * .7), lim + 1) if re.search(r"[.!؟?،]$", words[k - 1])] or [lim]); words = words[:cut]
-    if len(words) / rate < 25:     # قصير: نوسّعه بمقاطع كاملة متصلة من نفس الفائدة، بلا إعلانات
-        NOISE = re.compile(r"الامر|موعدنا|الليله|اجتماع|المحاضره|اعلان|جزاه الله|بارك الله فيكم")
-        lo = ben["s"] - 12000 if ben else segs[a]["s"] - 12000; hi = ben["e"] + 12000 if ben else segs[b]["e"] + 12000
-        while (segs[b]["e"] - segs[a]["s"]) / 1000 < 34:
-            nb = b + 1 if b + 1 < len(segs) and segs[b + 1]["s"] < hi and not NOISE.search(norm(segs[b + 1]["text"])) else None
-            na = a - 1 if a > 0 and segs[a - 1]["e"] > lo and not NOISE.search(norm(segs[a - 1]["text"])) else None
-            if nb is not None: b = nb
-            elif na is not None: a = na
-            else: break
-        ids = list(range(a, b + 1)); words = " ".join(segs[i]["text"] for i in ids).split(); score = 1.
-        print(f"وسّعنا المقطع إلى المقاطع {a}-{b}", flush=True)
-    print(f"المدة المتوقعة: {round(len(words) / rate)} ث", flush=True)
-    if len(words) / rate < 20: sys.exit(f"المقطع قصير ({round(len(words) / rate)} ث)")
-    CH = {"provider": who, "title": meaning, "sentences": [{"segIds": ids, "words": words, "match": round(score, 3), "role": "story",
-          "meaning": meaning, "metaphor": "", "prompt": "", "motion": "push_in", "sfx": "none", "shots": []}],
-          "benefitId": res.get("benefit_id"), "log": LOG[-10:]}
-    json.dump(CH, open(cpath, "w"), ensure_ascii=False, indent=1)
-    print("الفائدة:", meaning, "|", len(words), "كلمة")
+    CH = choose(work, L, STORY_SYS)
+words = CH["sentences"][0]["words"]; meaning = CH["sentences"][0]["meaning"]
 
 quote = " ".join(words)
 PREV = ""

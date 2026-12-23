@@ -53,25 +53,30 @@ jobs:
         continue-on-error: true
         timeout-minutes: 60
         run: |
-          CID=$(python3 -c "import json;print(json.load(open('samples/run.json'))['contentId'])")
-          IID=$(python3 -c "import json;print(json.load(open('samples/run.json')).get('itemId','auto'))")
-          export DOAT_STYLE=$(python3 -c "import json;print(json.load(open('samples/run.json')).get('style',''))")
           export PYTHONUNBUFFERED=1
-          MODE=$(python3 -c "import json;print(json.load(open('samples/run.json')).get('mode','meaning'))")
-          STAGE=$(python3 -c "import json;print(json.load(open('samples/run.json')).get('stage','full'))")
-          SEED=$(python3 -c "import json;print(json.load(open('samples/run.json')).get('seed',''))")
-          if [ -n "$SEED" ] && [ -d "$SEED" ]; then mkdir -p work && cp "$SEED"/* work/; fi
-          export STORY_KEEP=$(python3 -c "import json;print(json.load(open('samples/run.json')).get('keep',''))")
-          export STORY_FIX=$(python3 -c "import json;print(json.load(open('samples/run.json')).get('fix',''))")
-          if [ "$MODE" = "motion" ]; then ./make_motion.sh "$CID" "$IID" work out "$STAGE" 2>&1 | tee out-log.txt
-          elif [ "$MODE" = "story" ]; then ./make_story.sh "$CID" "$IID" work out "$STAGE" 2>&1 | tee out-log.txt
-          else ./make_meaning.sh "$CID" "$IID" work out 2>&1 | tee out-log.txt; fi
+          # run.json: مهمة واحدة، أو "jobs": عدة مهام في نفس التشغيل (كل واحدة في work_N و out_N)
+          N=$(python3 -c "import json;d=json.load(open('samples/run.json'));print(len(d.get('jobs',[d])))")
+          for i in $(seq 0 $((N-1))); do
+            J=$(python3 -c "import json,sys;d=json.load(open('samples/run.json'));print(json.dumps(d.get('jobs',[d])[$i]))")
+            g(){ python3 -c "import json,sys;print(json.loads(sys.argv[1]).get(sys.argv[2],sys.argv[3]))" "$J" "$1" "$2"; }
+            CID=$(g contentId auto); IID=$(g itemId auto); MODE=$(g mode meaning); STAGE=$(g stage full); SEED=$(g seed "")
+            export DOAT_STYLE=$(g style ""); export STORY_KEEP=$(g keep ""); export STORY_FIX=$(g fix "")
+            W=work; O=out; [ "$N" -gt 1 ] && W=work_$i && O=out_$i
+            if [ -n "$SEED" ] && [ -d "$SEED" ]; then mkdir -p $W && cp "$SEED"/* $W/; fi
+            echo "=== مهمة $i: $MODE $STAGE $CID ==="
+            if [ "$MODE" = "motion" ]; then ./make_motion.sh "$CID" "$IID" $W $O "$STAGE" 2>&1 | tee -a out-log.txt || true
+            elif [ "$MODE" = "story" ]; then ./make_story.sh "$CID" "$IID" $W $O "$STAGE" 2>&1 | tee -a out-log.txt || true
+            else ./make_meaning.sh "$CID" "$IID" $W $O 2>&1 | tee -a out-log.txt || true; fi
+          done
       - name: تشفير النتيجة ووضعها في meaning-out
         if: always()
         run: |
           mkdir -p pack
           cp -r out pack/ 2>/dev/null || true
-          for f in lesson.json choice.json story.json scenes.json scenario.json voice.wav; do cp "work/$f" pack/ 2>/dev/null || true; done
+          for d in work work_*; do [ -d "$d" ] || continue; t=pack/$d; [ "$d" = work ] && t=pack; mkdir -p $t
+            for f in lesson.json choice.json story.json scenes.json scenario.json voice.wav storyboard.json storyboard_failed.json metrics.json usage.jsonl idea.json discover.json times.txt; do cp "$d/$f" $t/ 2>/dev/null || true; done; done
+          for d in out_*; do [ -d "$d" ] && cp -r "$d" pack/; done
+          cp state/ideas.json pack/ 2>/dev/null || true
           cp -r work/scenes pack/ 2>/dev/null || true
           cp out-log.txt pack/ 2>/dev/null || true
           tar czf pack.tgz pack

@@ -10,7 +10,12 @@ sc = json.load(open(os.path.join(work, "scenario.json")))
 keys = sorted(glob.glob(os.path.join(out, "key_*.jpg")))
 key = os.environ.get("GEMINI_API_KEY")
 if not key or not keys: print("فحص القصة: غير متاح"); sys.exit(0)
-parts = [{"text": ("These are frames, in order, from a short silent animation with flat faceless characters (no sound; ignore any caption text). "
+SBP = os.path.join(work, "storyboard.json"); EXP = []
+if os.path.exists(SBP) and len(keys) == len(json.load(open(SBP)).get("stills_expect", [])): EXP = json.load(open(SBP))["stills_expect"]
+FIRST = ("FIRST QUESTION, the most important: the picture must show what the words mean. For each frame below, here is the meaning it should show; "
+         "rate each frame 0-2 (0 = a viewer could not tell this meaning from the picture, 2 = clear) in per_frame, and explain the weakest one. "
+         + " ".join(f"Frame {i + 1}: {e}." for i, e in enumerate(EXP)) + " ") if EXP else ""
+parts = [{"text": (FIRST + "These are frames, in order, from a short silent animation with faceless figures (no sound; ignore any caption text). "
                    "First, describe in 2-3 English sentences the story you see happening, as a viewer who knows nothing else. "
                    f"Then rate 0-10 how clearly this silent story conveys this lesson: \"{sc.get('meaning')}\" (expected: \"{sc.get('silent_expect')}\"). "
                    "Be strict: 8+ only if a normal viewer would get the lesson from the images alone. List what is confusing. "
@@ -18,7 +23,7 @@ parts = [{"text": ("These are frames, in order, from a short silent animation wi
                    "on the floor, or next to food; something looking like it is being eaten that is not food; limbs pointing in impossible directions; "
                    "a hug that does not look like a hug; bodies overlapping; duplicated objects. List them in odd. "
                    "If anything odd involves a book/Quran or disrespect, the score must be 4 or less. "
-                   'Return JSON: {"story": "...", "score": 0, "confusing": ["..."], "odd": ["..."], "fix": "one concrete change to the storyboard"}')}]
+                   'Return JSON: {"story": "...", "score": 0, "per_frame": [0], "weakest": "...", "confusing": ["..."], "odd": ["..."], "fix": "one concrete change to the storyboard"}')}]
 import cv2
 for k in keys:
     im = cv2.imread(k); im = cv2.resize(im, (im.shape[1] * 512 // im.shape[0], 512))
@@ -37,7 +42,9 @@ for rnd in range(3):
     if res: break
     time.sleep(40 * (rnd + 1))
 if not res: print("فحص القصة: Gemini لم يرد"); json.dump({"ok": None, "log": LOG[-6:]}, open(os.path.join(out, "silent_check.json"), "w")); sys.exit(0)
-ok = float(res.get("score", 0)) >= 6.5
+pf = [float(x) for x in res.get("per_frame") or [] if isinstance(x, (int, float))]
+res["meaning_shown"] = round(sum(pf) / (2 * len(pf)), 2) if pf else None          # قاعدة سامي: نسبة اللقطات اللي تبيّن معناها
+ok = float(res.get("score", 0)) >= 6.5 and (res["meaning_shown"] is None or res["meaning_shown"] >= .6)
 res["ok"] = ok
 json.dump(res, open(os.path.join(out, "silent_check.json"), "w"), ensure_ascii=False, indent=1)
 print("فحص القصة بلا صوت:", res.get("score"), "|", res.get("story", "")[:300])

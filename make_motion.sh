@@ -1,23 +1,50 @@
 #!/usr/bin/env bash
 # «فيديو الموشن»: فائدة واحدة من كلام الشيخ تُشرح بفضاء من نور: أشخاص من نور وقلوب جواهر، كاميرا تغوص وتبتعد. مجاني، بلا Claude.
-#   ./make_motion.sh <contentId> <itemId|auto> <work> <out> [keyframes|full]
+#   ./make_motion.sh <contentId|auto> <itemId|auto> <work> <out> [keyframes|full|stills]
+# كل شيء آلي: اختيار الدرس (auto) والفائدة والمقطع (Gemini)، توقيت الكلمات، السيناريو (Gemini + مدقق)، الرسم، الفحص بلا صوت.
+# إذا ما نجح أي سيناريو: لا فيديو، ويُسجَّل الفشل. لا رجوع لأي أسلوب قديم.
 set -euo pipefail
 CID="$1"; IID="$2"; WORK="$3"; OUT="$4"; MODE="${5:-full}"
-mkdir -p "$WORK" "$OUT"
-python3 rooms/listen.py  "$CID" "$IID" "$WORK"
-python3 rooms/script.py  "$WORK"                                   # توقيت كل كلمة من choice.json
-python3 rooms/motion/render.py "$WORK" "$OUT" --stills             # 6 لقطات
-python3 rooms/story_check.py "$WORK" "$OUT" || true                # فحص بلا صوت على اللقطات
+mkdir -p "$WORK" "$OUT"; export USAGE_LOG="$PWD/$WORK/usage.jsonl"; : > "$USAGE_LOG"
+T0=$(date +%s); lap(){ echo "$1 $(( $(date +%s) - T0 ))" >> "$WORK/times.txt"; }
+if [ "$CID" = "auto" ]; then CID=$(python3 rooms/discover.py "$WORK"); echo "الدرس المختار آليًا: $CID"; fi
+python3 rooms/listen.py "$CID" "$IID" "$WORK"; lap listen
+[ -f "$WORK/choice.json" ] || python3 rooms/motion/storyboard.py "$WORK" choose; lap choose
+python3 rooms/script.py "$WORK"; lap timing                       # توقيت كل كلمة من choice.json
+if [ ! -f "$WORK/storyboard.json" ]; then
+  python3 rooms/motion/storyboard.py "$WORK" write || { lap storyboard_failed; exit 3; }
+fi
+lap storyboard
+python3 rooms/motion/render.py "$WORK" "$OUT" --stills; lap stills   # 6 لقطات
+python3 rooms/story_check.py "$WORK" "$OUT" || true; lap check_stills  # قاعدة سامي أولًا: هل كل لقطة تبيّن معناها؟
 cp "$OUT/silent_check.json" "$OUT/silent_check_stills.json" 2>/dev/null || true
-if [ "$MODE" = "keyframes" ]; then
+if [ "$MODE" = "stills" ]; then V=""
+elif [ "$MODE" = "keyframes" ]; then
   A=$(python3 -c "import json;print(json.load(open('$WORK/storyboard.json')).get('clip',[2.5,14.5])[0])")
   B=$(python3 -c "import json;print(json.load(open('$WORK/storyboard.json')).get('clip',[2.5,14.5])[1])")
-  S=$(date +%s); python3 rooms/motion/render.py "$WORK" "$OUT" --clip "$A" "$B"; echo "وقت رسم المقطع: $(( $(date +%s) - S )) ث"
-  V="$OUT/clip.mp4"
+  python3 rooms/motion/render.py "$WORK" "$OUT" --clip "$A" "$B"; V="$OUT/clip.mp4"
 else
-  S=$(date +%s); python3 rooms/motion/render.py "$WORK" "$OUT"; echo "وقت رسم الفيديو: $(( $(date +%s) - S )) ث"
-  V="$OUT/video.mp4"
+  python3 rooms/motion/render.py "$WORK" "$OUT"; V="$OUT/video.mp4"
 fi
-DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$V")
-mkdir -p "$OUT/vcheck"; for k in $(seq 0 13); do ffmpeg -v error -y -ss $(python3 -c "print(round(($DUR-.3)*($k+.5)/14,2))") -i "$V" -frames:v 1 "$OUT/vcheck/key_$(printf %02d $k).jpg"; done
-python3 rooms/story_check.py "$WORK" "$OUT/vcheck" || true          # فحص بلا صوت على المقطع نفسه
+lap render
+if [ -n "$V" ]; then
+  DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$V")
+  mkdir -p "$OUT/vcheck"; for k in $(seq 0 13); do ffmpeg -v error -y -ss $(python3 -c "print(round(($DUR-.3)*($k+.5)/14,2))") -i "$V" -frames:v 1 "$OUT/vcheck/key_$(printf %02d $k).jpg"; done
+  python3 rooms/story_check.py "$WORK" "$OUT/vcheck" || true; lap check_video
+fi
+python3 - "$WORK" "$CID" "$MODE" <<'P'
+import json, os, sys
+w, cid, mode = sys.argv[1:4]
+u = [json.loads(l) for l in open(os.path.join(w, "usage.jsonl")) if l.strip()]
+t = dict(l.split() for l in open(os.path.join(w, "times.txt")))
+m = {"contentId": cid, "mode": mode, "model_calls": len(u), "model_calls_ok": sum(1 for x in u if x["ok"]),
+     "by_host": {h: sum(1 for x in u if x["host"] == h) for h in {x["host"] for x in u}}, "model_sec": round(sum(x["sec"] for x in u)),
+     "codes": sorted({x["code"] for x in u if x["code"]}), "times_sec": {k: int(v) for k, v in t.items()}}
+json.dump(m, open(os.path.join(w, "metrics.json"), "w"), indent=1); print("الأرقام:", json.dumps(m))
+sb = json.load(open(os.path.join(w, "storyboard.json"))); ch = json.load(open(os.path.join(w, "choice.json")))
+rec = {"contentId": cid, "benefitId": ch.get("benefitId"), "benefit": ch.get("title", ""), "idea": sb.get("idea", ""), "cast": sb.get("cast"),
+       "distraction": sb.get("distraction", "phones"), "meanings": sorted({b["meaning"] for b in sb["beats"]})}
+p = "state/ideas.json"; I = json.load(open(p)) if os.path.exists(p) else []
+if mode == "full": I.append(rec); json.dump(I, open(p, "w"), ensure_ascii=False, indent=1)     # سجل الأفكار: الفيديو التالي ما يعاودهاش
+json.dump(rec, open(os.path.join(w, "idea.json"), "w"), ensure_ascii=False, indent=1)
+P

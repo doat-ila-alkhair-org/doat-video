@@ -24,7 +24,7 @@ bens = [{"id": b["id"], "text": b.get("text", ""), "s": b.get("startMs"), "e": b
         for b in mat.get("benefit", []) if b.get("id")]
 if not segs: sys.exit("لا تفريغ بتوقيت لهذا الدرس")
 if item != "auto" and not any(b["id"] == item for b in bens): sys.exit("الفائدة غير موجودة")
-lesson = {"contentId": cid, "itemId": item, "title": c.get("title", ""), "sheikh": c.get("sheikhName") or "الشيخ الدكتور توفيق زكري",
+lesson = {"contentId": cid, "itemId": item, "title": c.get("title", ""), "sheikh": c.get("sheikhName") or os.environ.get("DOAT_SHEIKH", ""),
           "segments": segs, "benefits": bens}
 json.dump(lesson, open(os.path.join(work, "lesson.json"), "w"), ensure_ascii=False, indent=1)
 print("الاستماع:", len(segs), "مقطع،", len(bens), "فائدة،", round((segs[-1]["e"] - segs[0]["s"]) / 60000, 1), "دقيقة")

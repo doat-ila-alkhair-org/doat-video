@@ -11,11 +11,19 @@ CFG = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "c
 def _post(url, payload, headers, timeout=180):
     h = {"content-type": "application/json", "user-agent": "doat-video"}; h.update(headers)
     req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=h, method="POST")
+    import time as _t; t0 = _t.time(); ok = False; code = None
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.read(), r.headers.get("content-type", "")
+            ok = True; return r.read(), r.headers.get("content-type", "")
     except urllib.error.HTTPError as e:
-        raise RuntimeError(f"HTTP {e.code}: {e.read()[:220]!r}")
+        code = e.code; raise RuntimeError(f"HTTP {e.code}: {e.read()[:220]!r}")
+    finally:       # عدّاد الاستهلاك: كل نداء لنموذج مجاني يُسجَّل (لقياس الحصة اليومية)
+        u = os.environ.get("USAGE_LOG")
+        if u:
+            try:
+                host = url.split("/")[2]; model = url.split("/models/")[1].split(":")[0] if "/models/" in url else ""
+                open(u, "a").write(json.dumps({"host": host, "model": model, "ok": ok, "code": code, "sec": round(_t.time() - t0, 1)}) + "\n")
+            except Exception: pass
 
 
 def _json_from(text):

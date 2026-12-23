@@ -1,0 +1,169 @@
+"""كاتب السيناريو (طريق الموشن): نموذج مجاني (Gemini) يكتب السيناريو من مكتبة معاني الحركة فقط، ومدقق بالكود يقبله أو يرفضه.
+القاعدة الأولى (سامي): كل جملة يقولها الشيخ، الصورة في تلك اللحظة تبيّن معناها؛ من يتفرج بلا صوت يفهم.
+يقرأ في كل مرة: rooms/motion/LESSONS.md (ما نجح وما فشل) و state/ideas.json (أفكار الفيديوهات الأخيرة، حتى لا تتكرر).
+لا رجوع لأي أسلوب قديم: إذا لم ينجح أي سيناريو بعد عدة محاولات، لا فيديو، ويُسجَّل الفشل.
+  python3 rooms/motion/storyboard.py <work> choose   → work/choice.json   (الفائدة والمقطع)
+  python3 rooms/motion/storyboard.py <work> write    → work/storyboard.json (بعد توقيت الكلمات: work/story.json)"""
+import json, os, re, sys, time
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOMS = os.path.dirname(HERE); ROOT = os.path.dirname(ROOMS)
+sys.path.insert(0, ROOMS); sys.path.insert(0, HERE)
+from common import norm, sim, PROPHET
+from llm import ask_json, LOG
+from meanings import MEANINGS, ALIASES, ROLES, DISTRACTIONS
+
+work, step = sys.argv[1], sys.argv[2]
+L = json.load(open(os.path.join(work, "lesson.json")))
+IDEAS_P = os.path.join(ROOT, "state", "ideas.json")
+IDEAS = json.load(open(IDEAS_P)) if os.path.exists(IDEAS_P) else []
+LESSONS = open(os.path.join(HERE, "LESSONS.md")).read()
+TRIES = int(os.environ.get("SB_TRIES", "4"))
+
+CHOOSE_SYS = """أنت مخرج فيديو دعوي قصير (30 إلى 45 ثانية) بأسلوب موشن سينمائي: فضاء من نور، أشخاص من نور بلا وجوه، قلب كل شخص جوهرة،
+خيوط نور تربط الناس، أشياء تجرّ الإنسان (هواتف، مال، ظلال)، دخول الكاميرا إلى القلب، بذرة نور تنبت شجرة، حلقة نور تحمي.
+اختر فائدة واحدة من الدرس يُرسم معناها بهذه اللغة، فيها قبل وبعد واضح، وفيها كلام الشيخ نفسه يشرحها (ليس إعلانًا ولا تنظيمًا).
+رتّب بهذا الميزان: (١) كل جملة في المقطع لها صورة تبيّن معناها، (٢) فيها تحوّل يُرى (من ظلمة إلى نور، من بُعد إلى قرب، من بذرة إلى شجرة)،
+(٣) لا تقوم على حكم فقهي مجرد أو أسماء أو أسانيد أو مواسم.
+لا تختر ما لا يُرسم إلا بتصوير النبي ﷺ أو الصحابة أو الأنبياء أو الملائكة.
+ثم انقل من التفريغ مقطعًا متصلًا من كلام الشيخ يشرح هذه الفائدة، حرفيًا كما هو، مدته بين 30 و45 ثانية (مدة كل مقطع مكتوبة بجانب رقمه: [رقم | ثوانٍ]).
+أعد JSON فقط."""
+
+if step == "choose":
+    from passage import choose
+    used = [i.get("benefitId") for i in IDEAS if i.get("contentId") == L["contentId"] and i.get("benefitId")]
+    choose(work, L, CHOOSE_SYS, avoid=used)
+    sys.exit(0)
+
+# ── كتابة السيناريو ──
+CH = json.load(open(os.path.join(work, "choice.json"))); meaning = CH["sentences"][0]["meaning"]
+st = json.load(open(os.path.join(work, "story.json")))
+WORDS = [w for s in st["sentences"] for w in s["words"]]; NW = [norm(w["w"]) for w in WORDS]
+quote = " ".join(w["w"] for w in WORDS)
+TARGET = {k for k, v in MEANINGS.items() if v[1]}
+INSIDE_OK = {"pulse", "feed_shell", "ignite", "dim", "dive"}         # ما يُرى وهي داخل القلب
+EXIT = {"pull_out", "guard", "hold"}
+ENDS = {"hold", "guard", "ignite", "grow"}
+
+
+def pos(ph):
+    q = [norm(x) for x in str(ph).split() if norm(x)][:3]
+    if not q: return None, 0
+    best, k0 = 0, 0
+    for k in range(len(NW)):
+        s_ = sum(sim(a, b) for a, b in zip(q, NW[k:k + len(q)])) / len(q)
+        if s_ > best: best, k0 = s_, k
+    return k0, best
+
+
+def signature(sb): return {"cast": sb.get("cast"), "distraction": sb.get("distraction", "phones"), "meanings": sorted({b["meaning"] for b in sb["beats"]})}
+
+
+def validate(sb):
+    E = []
+    if not isinstance(sb, dict): return ["not a JSON object"]
+    cast = sb.get("cast") or {}
+    if cast.get("a") not in ROLES: E.append(f'cast.a must be one of {list(ROLES)}')
+    solo = not cast.get("b")
+    if not solo and cast.get("b") not in ROLES: E.append(f'cast.b must be one of {list(ROLES)} or null')
+    if sb.get("distraction", "phones") not in DISTRACTIONS: E.append(f'distraction must be one of {DISTRACTIONS}')
+    beats = sb.get("beats") or []
+    if not 8 <= len(beats) <= 18: E.append(f"use 8 to 18 beats (you used {len(beats)})")
+    last, inside, lastpos = -1, False, 0
+    for i, b in enumerate(beats):
+        m = b.get("meaning"); sub = ALIASES.get(b.get("subject"), b.get("subject")); tg = ALIASES.get(b.get("target"), b.get("target"))
+        if m not in MEANINGS: E.append(f"beat {i}: unknown meaning '{m}'"); continue
+        if not str(b.get("shows", "")).strip(): E.append(f"beat {i}: 'shows' is empty (say what the viewer sees and which words it explains)")
+        if sub not in ("a", "b", "idea", None): E.append(f"beat {i}: subject must be a, b or idea")
+        if solo and (sub == "b" or tg == "b" or m in TARGET): E.append(f"beat {i}: '{m}' needs a second person, but cast has only a")
+        if m in TARGET and not solo and (tg not in ("a", "b") or tg == sub): E.append(f"beat {i}: '{m}' needs a target (a or b, not the subject)")
+        k, sc = pos(b.get("at", ""))
+        if k is None or sc < .72: E.append(f"beat {i}: 'at' must copy 2-3 words exactly from the quote ('{b.get('at')}' not found)"); continue
+        if k <= last: E.append(f"beat {i}: 'at' must come after the previous beat in the quote")
+        if i == 0 and k > 2: E.append("beat 0 must start at the first word of the quote")
+        if k - max(last, 0) > 12 and i > 0: E.append(f"beat {i}: more than 12 words without a new beat before '{b.get('at')}'")
+        if inside and m not in INSIDE_OK | EXIT: E.append(f"beat {i}: '{m}' is not visible while the camera is inside the heart; come out first (pull_out, guard or hold)")
+        if m == "dive": inside = True
+        if m in EXIT: inside = False
+        last, lastpos = k, k
+    if beats and len(NW) - lastpos > 14: E.append("the last beats leave the end of the quote empty: add a beat near the end")
+    if inside: E.append("the camera stays inside the heart at the end: come out with pull_out, guard or hold")
+    if beats and beats[-1].get("meaning") not in ENDS: E.append(f"end on one of {sorted(ENDS)}")
+    if len({b.get("meaning") for b in beats}) < 6: E.append("use at least 6 different meanings so the picture keeps changing")
+    kw = sb.get("keywords") or []
+    if not 3 <= len(kw) <= 12: E.append("give 3 to 12 keywords")
+    for w in kw:
+        if not any(sim(norm(w), x) >= .85 for x in NW): E.append(f"keyword '{w}' is not a word of the quote")
+    if not str(sb.get("idea", "")).strip(): E.append("'idea' is empty")
+    sig = signature({**sb, "beats": [b for b in beats if b.get("meaning") in MEANINGS]})
+    for old in IDEAS[-6:]:
+        a, c = set(sig["meanings"]), set(old.get("meanings", []))
+        jac = len(a & c) / max(1, len(a | c))
+        if old.get("cast") == sig["cast"] and old.get("distraction", "phones") == sig["distraction"] and jac >= .6:
+            E.append(f"too close to a recent video ({old.get('idea', '')[:90]}...): choose a different central image (other cast, other pull, other meanings)")
+    return E
+
+
+acts = "\n".join(f"- {k}: {v[0]}" + (" (needs target)" if v[1] else "") for k, v in MEANINGS.items())
+recent = "\n".join(f"- {i.get('idea')} [cast {i.get('cast')}, pull: {i.get('distraction')}]" for i in IDEAS[-6:]) or "- none"
+prophet = bool(PROPHET.search(norm(quote)))
+SYS = f"""You write the storyboard of a 30-45 s vertical cinematic motion video for an Islamic reminder. The sheikh's recorded words play as audio and appear as captions.
+The world: deep green space, human figures made of light (faceless, ordinary people of today), each heart a faceted golden gem; threads of light link people.
+
+RULE ONE (the owner's rule, above all others): for every phrase the sheikh says, the picture at that moment must show what those words mean, so that a viewer with no sound understands the meaning from the picture. Fill "shows" for every beat to prove it.
+
+Other rules:
+- Use ONLY these meanings (motions the engine can draw):
+{acts}
+- Cast: "a" (the main person, drawn on the left) and optionally "b" (a second person, on the right). Roles: {", ".join(ROLES)}. Use "b": null for a lesson about one person and their own heart.
+- "distraction" (what pulls a person away, used by 'distract'): {", ".join(DISTRACTIONS)}. phones = screens and distractions, coins = money and the world, shadows = desires and heedlessness.
+- 'dive' goes into the heart of b (or of a when alone). While inside, only {", ".join(sorted(INSIDE_OK))} are visible; leave with pull_out, guard or hold.
+- Each beat starts at a phrase: "at" = its first 2-3 words copied exactly from the quote, in order. The first beat starts at the first word. A new beat every 5 to 10 words. Never more than 12 words without one.
+- Story with a turn: setup (what the sheikh names), the problem growing, a clear turning point, the answer. End on the warmest moment, held: hold, guard, ignite or grow.
+- Never depict the Prophet (peace be upon him), a Companion, a prophet or an angel. The figures are ordinary people of today. Nobody speaks.
+- keywords: 3 to 12 words from the quote that glow in the captions (the key words of the meaning).
+- Choose the central image from THIS lesson's words. Do not reuse the central image of a recent video:
+{recent}
+
+What earlier reviews taught us (methods, not stock scenes):
+{LESSONS}
+Return JSON only."""
+
+
+def user(prev="", errs=None):
+    return f"""Quote (Arabic, the sheikh's words): {quote}
+Meaning of the benefit: {meaning}
+{"Note: the quote mentions the Prophet or Companions: show ordinary people of today applying the lesson, never them." if prophet else ""}
+{("Your previous storyboard was rejected for these reasons. Fix them and keep what was right:" + chr(10) + chr(10).join("- " + e for e in errs) + chr(10) + "Previous: " + prev) if errs else ""}
+JSON format:
+{{"idea": "the central visual image in one English sentence", "idea_ar": "نفس الفكرة بجملة عربية", "silent_expect": "what a silent viewer should understand, one English sentence",
+ "cast": {{"a": "adult", "b": "child"}}, "distraction": "phones",
+ "beats": [{{"at": "first words of phrase", "meaning": "appear", "subject": "a", "target": "", "shows": "what the viewer sees and which words it explains"}}],
+ "keywords": ["..."]}}"""
+
+
+calls, t0, best, errs, prev = 0, time.time(), None, None, ""
+for k in range(TRIES):
+    res, who = ask_json(SYS, user(prev, errs)); calls += 1
+    if not res: print(f"محاولة {k + 1}: النموذج لم يرد", flush=True); time.sleep(20); continue
+    errs = validate(res); prev = json.dumps(res, ensure_ascii=False)[:6000]
+    print(f"محاولة {k + 1}: {len(errs)} ملاحظة", flush=True)
+    for e in errs[:8]: print("   -", e, flush=True)
+    if best is None or len(errs) < best[0]: best = (len(errs), res)
+    if not errs: break
+rep = {"calls": calls, "sec": round(time.time() - t0), "errors": errs, "log": LOG[-8:]}
+if not best or best[0]:
+    json.dump({"ok": False, **rep, "best": best[1] if best else None}, open(os.path.join(work, "storyboard_failed.json"), "w"), ensure_ascii=False, indent=1)
+    sys.exit("لا سيناريو يمر من المدقق: لا فيديو (سُجّل الفشل)")
+sb = best[1]
+for b in sb["beats"]:
+    for k_ in ("subject", "target"):
+        if b.get(k_) in ALIASES: b[k_] = ALIASES[b[k_]]
+# اللقطات الثابتة والمقطع القصير يختارهما الكود: 6 لحظات موزعة على المعاني، بعد بداية كل معنى بقليل
+tb = [WORDS[pos(b["at"])[0]]["t"] / 1000. for b in sb["beats"]]
+pick = [round(len(tb) * f) for f in (0, .17, .34, .5, .67, .84)]
+sb["stills"] = [round(tb[min(i, len(tb) - 1)] + (1.2 if i else .1), 2) for i in pick]
+sb["stills_expect"] = [sb["beats"][min(i, len(tb) - 1)].get("shows", "") for i in pick]
+sb["clip"] = [round(max(0, tb[1] - .5), 2), round(min(tb[1] + 11.5, WORDS[-1]["e"] / 1000.), 2)] if len(tb) > 1 else [0, 12]
+sb["writer"] = {"provider": who, **rep}
+json.dump(sb, open(os.path.join(work, "storyboard.json"), "w"), ensure_ascii=False, indent=1)
+json.dump({"meaning": meaning, "silent_expect": sb.get("silent_expect", "")}, open(os.path.join(work, "scenario.json"), "w"), ensure_ascii=False)
+print("السيناريو:", sb.get("idea_ar") or sb.get("idea"), "|", len(sb["beats"]), "معنى |", calls, "نداء |", rep["sec"], "ث")

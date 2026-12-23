@@ -16,5 +16,12 @@ MEANINGS = {
     "ignite":     ("the core of a light ignites from inside, rays burst (the heart is reformed)", False),
     "guard":      ("dark specks (trials) circle, and a ring of light keeps them out", False),
     "hold":       ("everything settles and glows (ending)", False),
+    "plant":      ("a seed of light is planted in the ground of light (a deed, a word, a start)", False),
+    "grow":       ("the seed grows into a tree of light with golden leaves (reward, growth, lasting good)", False),
+    "wither":     ("the tree dims and its leaves fall (a deed spoiled, neglect, sin)", False),
 }
-SUBJECTS = ["child", "parent", "idea"]
+# الشخصان: a (الكبير، على اليسار) و b (الأصغر، على اليمين). أدوارهما تختار الطول والشكل.
+SUBJECTS = ["a", "b", "idea"]
+ALIASES = {"parent": "a", "child": "b"}
+ROLES = {"adult": 640, "elder": 600, "woman": 600, "youth": 540, "child": 400}
+DISTRACTIONS = ["phones", "coins", "shadows"]      # ما يجرّ الشخص: هواتف، مال، ظلال (شهوات، غفلة)
