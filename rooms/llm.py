@@ -16,13 +16,18 @@ def _post(url, payload, headers, timeout=180):
         with urllib.request.urlopen(req, timeout=timeout) as r:
             ok = True; return r.read(), r.headers.get("content-type", "")
     except urllib.error.HTTPError as e:
-        code = e.code; raise RuntimeError(f"HTTP {e.code}: {e.read()[:220]!r}")
+        code = e.code; body = e.read()
+        if code == 429:      # الحد المجاني كما يقوله المزوّد نفسه في رده
+            import re as _re
+            q = _re.findall(rb'"quotaId":\s*"([^"]+)"|"quotaValue":\s*"([^"]+)"', body)
+            os.environ["LAST_QUOTA"] = ";".join((a or b).decode() for a, b in q)[:300]
+        raise RuntimeError(f"HTTP {e.code}: {body[:220]!r}")
     finally:       # عدّاد الاستهلاك: كل نداء لنموذج مجاني يُسجَّل (لقياس الحصة اليومية)
         u = os.environ.get("USAGE_LOG")
         if u:
             try:
                 host = url.split("/")[2]; model = url.split("/models/")[1].split(":")[0] if "/models/" in url else ""
-                open(u, "a").write(json.dumps({"host": host, "model": model, "ok": ok, "code": code, "sec": round(_t.time() - t0, 1)}) + "\n")
+                open(u, "a").write(json.dumps({"host": host, "model": model, "ok": ok, "code": code, "sec": round(_t.time() - t0, 1), **({"quota": os.environ.pop("LAST_QUOTA", "")} if code == 429 else {})}) + "\n")
             except Exception: pass
 
 

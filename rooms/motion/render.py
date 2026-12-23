@@ -229,13 +229,15 @@ def _branches(x, y, ang, L, depth, out):
     if depth == 0: out.append(("leaf", x, y)); return
     x2, y2 = x + math.sin(ang) * L, y - math.cos(ang) * L; out.append(("br", x, y, x2, y2, depth))
     for d in (-.45, .38): _branches(x2, y2, ang + d + .08 * (depth % 2), L * .72, depth - 1, out)
-_branches(0., 0., 0., 260., 6, TREE)
+_branches(0., 0., 0., 200., 6, TREE)
+_dep = lambda it: (7 - it[5]) if it[0] == "br" else 7
+TREE.sort(key=_dep)                     # الجذع أولًا ثم الأغصان ثم الأوراق: ينبت من الأرض للأعلى
 def tree(c, cam, base, grow, wither, t):
     """شجرة من نور تنبت من بذرة: تكبر بالتدريج، أوراقها ذهبية، وتذبل إذا أُهملت."""
     if grow <= 0: return
     n = len(TREE)
     for i, it in enumerate(TREE):
-        k = cl(grow * 1.25 - i / n * .9)
+        k = cl(grow * 1.4 - _dep(it) / 7 * 1.1 + .15)
         if k <= 0: continue
         if it[0] == "br":
             _, x1, y1, x2, y2, d = it
@@ -322,7 +324,7 @@ def outside(c, t, cam, S):
             c.drawCircle(fx_, fy_ - hP * .12, hP * .14, glow(COLD, .35 * S["distract"], hP * .06))
             phone_icon(c, fx_, fy_, hP * .028, hP * .048, S["distract"], 1.)
     if S["grow"] > 0 or S["seed"] > 0:     # الشجرة بين الشخصين أو في الوسط
-        base = np.array([HP[0] + 250, HP[1] + FIG_P * .55, 60.]) if SOLO else np.array([(HP[0] + HC[0]) / 2 + 40, HC[1] + FIG_C * .6, 60.])
+        base = np.array([HP[0] + 330, HP[1] + FIG_P * .55, 220.]) if SOLO else np.array([(HP[0] + HC[0]) / 2 + 40, HC[1] + FIG_C * .6, 60.])
         if S["seed"] > 0 and S["grow"] <= 0:
             pb = proj(base, cam)
             if pb: c.drawCircle(pb[0], pb[1], 14 * pb[2] * S["seed"], P(GOLD_L)); c.drawCircle(pb[0], pb[1], 40 * pb[2], glow(GOLD_L, .5 * S["seed"], 16 * pb[2]))
