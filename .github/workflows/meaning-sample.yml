@@ -82,13 +82,14 @@ jobs:
       - name: حفظ سجل الأفكار في المستودع (حتى الفيديو التالي ما يعاودش نفس الفكرة)
         if: always()
         run: |
-          if ! git diff --quiet -- state/ideas.json 2>/dev/null; then
+          if ! git diff --quiet -- state/ideas.json 2>/dev/null || [ -n "$(git status --porcelain state/resume)" ]; then
             git config --global user.name "github-actions[bot]"
             git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            cp state/ideas.json /tmp/ideas.json
+            cp state/ideas.json /tmp/ideas.json; rm -rf /tmp/resume; cp -r state/resume /tmp/resume 2>/dev/null || mkdir -p /tmp/resume
             for i in 1 2 3; do
-              git checkout -q -- state/ideas.json; git fetch -q origin "$GITHUB_REF_NAME" && git checkout -q -B save "origin/$GITHUB_REF_NAME" && cp /tmp/ideas.json state/ideas.json \
-                && git add state/ideas.json && git commit -q -m "سجل الأفكار: فيديو جديد [skip ci]" && git push -q origin "save:$GITHUB_REF_NAME" && break
+              git checkout -q -- state/ideas.json; git stash -q -u -- state/resume 2>/dev/null; git fetch -q origin "$GITHUB_REF_NAME" && git checkout -q -B save "origin/$GITHUB_REF_NAME" && cp /tmp/ideas.json state/ideas.json \
+                && rm -rf state/resume && cp -r /tmp/resume state/resume \
+                && git add -A state/ideas.json state/resume && git commit -q -m "سجل الأفكار والدروس المنتظرة [skip ci]" && git push -q origin "save:$GITHUB_REF_NAME" && break
               sleep 5
             done
           fi

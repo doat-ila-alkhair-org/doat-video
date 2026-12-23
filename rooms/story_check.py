@@ -30,9 +30,12 @@ for k in keys:
     parts.append({"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(cv2.imencode(".jpg", im, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()).decode()}})
 res = None
 import time
+n_req = 0
 for rnd in range(3):
     ms = _gemini_models(key) + ["gemini-flash-lite-latest", "gemini-flash-latest"]
     for model in [m for m in ms if "lite" in m] + [m for m in ms if "lite" not in m]:     # الفحص على Lite: حصة Flash الكامل للسيناريو
+        n_req += 1
+        if n_req > 4: break                                     # سقف: كل طلب بعد الضغط ينقص من الحصة
         try:
             body, _ = _post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                             {"contents": [{"role": "user", "parts": parts}], "generationConfig": {"temperature": .2, "responseMimeType": "application/json"}},

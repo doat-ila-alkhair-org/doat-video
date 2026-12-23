@@ -16,7 +16,8 @@ L = json.load(open(os.path.join(work, "lesson.json")))
 IDEAS_P = os.path.join(ROOT, "state", "ideas.json")
 IDEAS = json.load(open(IDEAS_P)) if os.path.exists(IDEAS_P) and not os.environ.get("SB_IGNORE_IDEAS") else []
 LESSONS = open(os.path.join(HERE, "LESSONS.md")).read()
-TRIES = int(os.environ.get("SB_TRIES", "6"))
+TRIES = int(os.environ.get("SB_TRIES", "4"))
+os.environ.setdefault("LLM_MAX_REQ", "3")                     # سقف الطلبات لكل محاولة كتابة
 _ND = ["النبي", "الرسول", "رسول الله", "صلى الله عليه", "الصحابة", "الصحابي", "صحابي", "رضي الله", "نبينا", "عليه السلام", "الملائكة", "ملائكة",
        "الأنبياء", "جبريل", "قال رسول", "سمعت رسول", "يا أيها الناس إن", "حدثنا", "أخبرنا", "حدثني", "عن أبي", "عن عبد الله", "روي عن",
        "في الحديث", "في حديث", "يقول صلى", "فرعون", "النمرود", "قارون", "هامان", "إبليس", "أبو جهل", "أبو لهب"]   # شخصيات قصص الأنبياء: نتركها
@@ -147,7 +148,8 @@ Other rules:
 - When the sheikh FORBIDS something (لا يجوز، لا يحل، حرام، نهى...), show it being PREVENTED (guard, wall, break_free, chain_break, door_close on the wrong), never happening.
 - 'dive' goes into the heart of b (or of a when alone). While inside, only {", ".join(sorted(INSIDE_OK))} are visible; leave with pull_out, guard or hold.
 - Each beat starts at a phrase: "at" = its first 2-3 words copied exactly from the quote, in order. The first beat starts at the first word. A new beat every 5 to 10 words. Never more than 14 words without one; count the words.
-- Story with a turn: setup (what the sheikh names), the problem growing, a clear turning point, the answer. End on the warmest moment, held: hold, guard, ignite or grow.
+- Story with a turn: setup (what the sheikh names), the problem growing, a clear turning point, the answer. Give in "contrast" the indexes of the 2 beats that carry the main contrast (before / after).
+- Prefer the everyday scenes (meal, circle, read, dua, pray, phone_scene, clock, dawn, doorway, imitate) when the sheikh names concrete things or acts; use the symbolic ones (light, threads, doors, scales) for inner states. End on the warmest moment, held: hold, guard, ignite or grow.
 - Never depict the Prophet (peace be upon him), a Companion, a prophet or an angel. The figures are ordinary people of today. Nobody speaks.
 - keywords: 3 to 12 words from the quote that glow in the captions (the key words of the meaning).
 - Choose the central image from THIS lesson's words. Do not reuse the central image of a recent video:
@@ -184,24 +186,32 @@ JSON format:
 {{"idea": "the central visual image in one English sentence", "idea_ar": "نفس الفكرة بجملة عربية", "silent_expect": "what a silent viewer should understand, one English sentence",
  "cast": {{"a": "adult", "b": "child"}}, "distraction": "phones",
  "beats": [{{"at": "first words of phrase", "meaning": "appear", "subject": "a", "target": "", "why": "why this plain picture fits these words"}}],
- "keywords": ["..."]{GLOSS}}}"""
+ "keywords": ["..."], "contrast": [2, 7]{GLOSS}}}"""
 
 
 def review(sb):
-    """مراجعة بنموذج خفيف: (١) هل الصورة البسيطة كما يرسمها المحرك تحمل معنى العبارة؟ (٢) هل الفكرة نفس فكرة فيديو قريب؟"""
+    """مراجعة السيناريو كاملًا بنموذج خفيف، بحدود دنيا: البداية والمقابلة الرئيسية والنهاية لازم تُقرأ من الصورة البسيطة،
+    و60% على الأقل من المعاني تحمل كلماتها، ولا معنى يناقض كلماته. ومعها: هل الفكرة نفس فكرة فيديو قريب؟"""
+    if os.environ.get("SB_NO_REVIEW"): return []
     bs = sb.get("beats", []); ks = [pos(b.get("at", ""))[0] or 0 for b in bs] + [len(NW)]
     lines = [f"{i}. words: «{' '.join(WORDS[w]['w'] for w in range(ks[i], max(ks[i] + 1, ks[i + 1])))}» → picture: {MEANINGS.get(b.get('meaning'), ('?',))[0]}"
              for i, b in enumerate(bs)]
     rec = "\n".join("- " + str(x.get("idea", "")) for x in IDEAS[-6:]) or "- none"
-    r, _ = ask_json("You check storyboards for silent viewers. Be strict. Return JSON only.",
-                    "For each numbered line: would a viewer with NO sound, seeing only this plain picture, understand the meaning of these Arabic words (Algerian dialect)? "
-                    "Answer carry: true/false per line, and for false a short reason.\n" + "\n".join(lines) +
-                    f"\n\nAlso: is this storyboard's central idea essentially the same as one of these recent videos (same central image or contrast)? New idea: {sb.get('idea')}\nRecent:\n{rec}\n"
-                    'JSON: {"carry": [{"i": 0, "ok": true, "reason": ""}], "same_as_recent": false, "which": ""}', tier="lite")
-    if not r: return []                                  # المراجعة ما ردتش: المدقق بالكود يكفي هنا، والفحص بلا صوت يجي بعد
-    E = [f"beat {c.get('i')}: its plain picture does not carry these words ({str(c.get('reason', ''))[:120]}); pick a meaning whose plain picture shows them"
-         for c in r.get("carry", []) if c.get("ok") is False]
-    bad = len(E); E = E if bad > max(1, len(bs) // 5) else []           # عبارة أو زوج ضعيفة تُقبل؛ أكثر من ذلك يُعاد
+    r, _ = ask_json("You check storyboards for viewers with no sound. Be fair: a picture carries the words when a normal viewer would connect them. Return JSON only.",
+                    "For each numbered line: does this plain picture carry the meaning of these Arabic words (Algerian dialect)? "
+                    "Answer ok true/false, and contradicts true if the picture shows the opposite of the words.\n" + "\n".join(lines) +
+                    f"\n\nIs this storyboard's central idea essentially the same as one of these recent videos (same central image or contrast)? New idea: {sb.get('idea')}\nRecent:\n{rec}\n"
+                    'JSON: {"carry": [{"i": 0, "ok": true, "contradicts": false, "reason": ""}], "same_as_recent": false, "which": ""}', tier="lite", tries=2)
+    if not r: return []                                  # المراجعة ما ردتش: الفحص بلا صوت على اللقطات يجي بعد
+    C = {int(c.get("i", -1)): c for c in r.get("carry", []) if str(c.get("i", "")).lstrip("-").isdigit()}
+    E, n = [], len(bs)
+    key = {0, n - 1} | {int(x) for x in (sb.get("contrast") or []) if str(x).isdigit() and int(x) < n}
+    for i in sorted(key):
+        if C.get(i, {}).get("ok") is False: E.append(f"beat {i} ({'opening' if i == 0 else 'closing' if i == n - 1 else 'main contrast'}) must read clearly from its plain picture: {str(C[i].get('reason', ''))[:110]}")
+    for i, c in C.items():
+        if c.get("contradicts"): E.append(f"beat {i}: the picture shows the opposite of its words ({str(c.get('reason', ''))[:100]})")
+    ok = sum(1 for c in C.values() if c.get("ok")); 
+    if C and ok / max(1, n) < .6: E.append(f"only {ok} of {n} beats carry their words (need 60%): pick meanings whose plain picture shows the words, such as the everyday scenes")
     if r.get("same_as_recent"): E.append(f"too close to a recent video ({str(r.get('which', ''))[:100]}): choose a different central image")
     return E
 

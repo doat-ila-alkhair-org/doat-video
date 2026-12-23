@@ -7,7 +7,11 @@ set -euo pipefail
 CID="$1"; IID="$2"; WORK="$3"; OUT="$4"; MODE="${5:-full}"
 mkdir -p "$WORK" "$OUT"; export USAGE_LOG="$PWD/$WORK/usage.jsonl"; : > "$USAGE_LOG"
 T0=$(date +%s); lap(){ echo "$1 $(( $(date +%s) - T0 ))" >> "$WORK/times.txt"; }
-if [ "$CID" = "auto" ]; then CANDS=$(python3 rooms/discover.py "$WORK"); else CANDS="$CID"; fi
+RESUME=$(ls -d state/resume/*/ 2>/dev/null | head -1 || true)
+if [ "$CID" = "auto" ] && [ -n "$RESUME" ]; then                 # درس بقي في الانتظار: نكمّلوه من آخر مرحلة تمّت (ما نعاودوش اللي خلص)
+  CANDS=$(basename "$RESUME"); cp "$RESUME"*.json "$WORK"/ 2>/dev/null || true; echo "نكمّل الدرس المنتظر: $CANDS"
+elif [ "$CID" = "auto" ]; then CANDS=$(python3 rooms/discover.py "$WORK"); else CANDS="$CID"; fi
+save_resume(){ mkdir -p "state/resume/$CID"; for f in choice.json storyboard.json; do [ -f "$WORK/$f" ] && cp "$WORK/$f" "state/resume/$CID/"; done; true; }
 stills_ok(){ python3 - "$OUT/silent_check_stills.json" <<'PY'
 import json, sys
 try: d = json.load(open(sys.argv[1]))
@@ -33,7 +37,7 @@ while :; do                                                      # حتى مقط
   for SBT in 1 2 3; do
     if [ ! -f "$WORK/storyboard.json" ]; then
       set +e; python3 rooms/motion/storyboard.py "$WORK" write; RC=$?; set -e
-      if [ $RC -eq 5 ]; then lap queued; echo "حصة النموذج الجيد انتهت اليوم: الدرس يستنى الغد"; exit 5; fi
+      if [ $RC -eq 5 ]; then lap queued; save_resume; echo "حصة النموذج الجيد انتهت (أو Gemini مضغوط): الدرس يستنى، ونكمّل من هنا"; exit 5; fi
       if [ $RC -ne 0 ]; then lap storyboard_failed; break; fi
     fi
     lap storyboard
@@ -96,6 +100,7 @@ sb = json.load(open(os.path.join(w, "storyboard.json"))); ch = json.load(open(os
 rec = {"contentId": cid, "benefitId": ch.get("benefitId"), "benefit": ch.get("title", ""), "idea": sb.get("idea", ""), "cast": sb.get("cast"),
        "distraction": sb.get("distraction", "phones"), "meanings": sorted({b["meaning"] for b in sb["beats"]})}
 p = "state/ideas.json"; I = json.load(open(p)) if os.path.exists(p) else []
+import shutil; shutil.rmtree(os.path.join("state", "resume", cid), ignore_errors=True)
 if mode == "full": I.append(rec); json.dump(I, open(p, "w"), ensure_ascii=False, indent=1)     # سجل الأفكار: الفيديو التالي ما يعاودهاش
 json.dump(rec, open(os.path.join(w, "idea.json"), "w"), ensure_ascii=False, indent=1)
 P

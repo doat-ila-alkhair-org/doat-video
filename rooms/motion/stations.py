@@ -240,3 +240,216 @@ def crowd_spread(c, O, cam, k, t, a=1.):
 
 DRAW = {"path_split": path_split, "scale": scale, "door": door, "lamp": lamp, "wall": wall, "rain": rain,
         "chain_break": chain_break, "mirror": mirror, "crowd_spread": crowd_spread}
+
+
+# ══════════ أشياء يومية: ناس عاديين من اليوم بوقفات (جلوس، ركوع، سجود، دعاء، نوم) وأشياء تُعرف (صحن، كتاب، سجادة، ساعة، نافذة، باب) ══════════
+# الوقفات: مفاصل بوحدات من طول الشخص h، الأصل عند القدمين على الأرض، y للأعلى سالب. منظر جانبي للصلاة، أمامي للباقي.
+J = ("head", "neck", "sh", "el", "ha", "hip", "kn", "ft")
+POSES = {
+    "stand": {"head": (0, -.9), "neck": (0, -.8), "sh": (.0, -.77), "el": (.03, -.6), "ha": (.03, -.44), "hip": (0, -.47), "kn": (.01, -.24), "ft": (0, 0)},
+    "qiyam": {"head": (0, -.9), "neck": (0, -.8), "sh": (.0, -.77), "el": (.07, -.64), "ha": (.06, -.6), "hip": (0, -.47), "kn": (.01, -.24), "ft": (0, 0)},
+    "ruku":  {"head": (.42, -.5), "neck": (.33, -.5), "sh": (.3, -.5), "el": (.2, -.38), "ha": (.08, -.27), "hip": (0, -.48), "kn": (.02, -.24), "ft": (0, 0)},
+    "sujud": {"head": (.37, -.05), "neck": (.3, -.1), "sh": (.26, -.13), "el": (.24, -.05), "ha": (.31, -.01), "hip": (-.05, -.27), "kn": (.02, -.02), "ft": (-.2, 0)},
+    "julus": {"head": (-.01, -.62), "neck": (-.01, -.53), "sh": (-.01, -.5), "el": (.07, -.33), "ha": (.17, -.13), "hip": (-.05, -.2), "kn": (.18, -.04), "ft": (-.17, 0)},
+    "dua":   {"head": (0, -.9), "neck": (0, -.8), "sh": (.0, -.77), "el": (.12, -.68), "ha": (.15, -.82), "hip": (0, -.47), "kn": (.01, -.24), "ft": (0, 0)},
+    "sit":   {"head": (0, -.57), "neck": (0, -.47), "sh": (0, -.44), "el": (.07, -.29), "ha": (.17, -.2), "hip": (0, -.12), "kn": (.24, -.05), "ft": (.04, -.01)},
+    "read":  {"head": (.04, -.56), "neck": (.01, -.47), "sh": (0, -.44), "el": (.11, -.31), "ha": (.21, -.33), "hip": (0, -.12), "kn": (.24, -.05), "ft": (.04, -.01)},
+    "lie":   {"head": (-.42, -.1), "neck": (-.33, -.1), "sh": (-.3, -.1), "el": (-.15, -.08), "ha": (-.02, -.08), "hip": (0, -.1), "kn": (.22, -.1), "ft": (.44, -.08)},
+    "phone": {"head": (.08, -.52), "neck": (.03, -.45), "sh": (.01, -.43), "el": (.1, -.29), "ha": (.17, -.36), "hip": (0, -.12), "kn": (.24, -.05), "ft": (.04, -.01)},
+}
+PRAYER = ["qiyam", "ruku", "qiyam", "sujud", "julus", "sujud", "qiyam"]
+
+
+def pose_at(seq, u):
+    """تنقّل ناعم بين وقفات متتالية (u من 0 إلى 1 على كامل السلسلة)."""
+    u = max(0., min(.9999, u)) * (len(seq) - 1); i = int(u); f = u - i; f = f * f * (3 - 2 * f)
+    a, b = POSES[seq[i]], POSES[seq[min(i + 1, len(seq) - 1)]]
+    return {j: (a[j][0] + (b[j][0] - a[j][0]) * f, a[j][1] + (b[j][1] - a[j][1]) * f) for j in J}
+
+
+def body(c, O, cam, x, y, h, pose, color, a, face=1, z=0.):
+    """شخص من نور بوقفة: أطراف سميكة شفافة بحافة مضيئة، ورأس دائري، وقلب جوهرة. بلا ملامح."""
+    def P_(j): q = pose[j]; return _p(O, x + face * q[0] * h, y + q[1] * h, cam, z)
+    pts = {j: P_(j) for j in J}
+    if any(v is None for v in pts.values()): return None
+    s = pts["hip"][2]; w = h * s
+    def seg(chain, wid):
+        pa = skia.Path(); pa.moveTo(pts[chain[0]][0], pts[chain[0]][1])
+        for j in chain[1:]: pa.lineTo(pts[j][0], pts[j][1])
+        out = skia.Path(); skia.Paint(Style=skia.Paint.kStroke_Style, StrokeWidth=w * wid, StrokeCap=skia.Paint.kRound_Cap, StrokeJoin=skia.Paint.kRound_Join).getFillPath(pa, out)
+        return out
+    back = dict(pts); back["el"] = (pts["el"][0] - face * w * .03, pts["el"][1] + w * .01); back["ha"] = (pts["ha"][0] - face * w * .03, pts["ha"][1] + w * .01)
+    pts_b = back
+    fat = seg(("neck", "hip"), .13)                                         # جذع أعرض، أطراف أرق
+    for ch, wid in ((("hip", "kn", "ft"), .075), (("sh", "el", "ha"), .055)):
+        fat = skia.Op(fat, seg(ch, wid), skia.PathOp.kUnion_PathOp) or fat
+    pts_save = pts; pts = pts_b; arm2 = seg(("sh", "el", "ha"), .05); pts = pts_save
+    c.drawPath(arm2, P(color, a * .14)); c.drawPath(arm2, P(color, a * .45, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1, w * .004)))
+    c.drawPath(fat, P(color, a * .26))
+    c.drawPath(fat, P(color, a * .9, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1.2, w * .006)))
+    c.drawPath(fat, glow(color, a * .25, w * .012))
+    hx, hy = pts["head"][0], pts["head"][1]; r = w * .062
+    c.drawCircle(hx, hy, r, P(color, a * .3)); c.drawCircle(hx, hy, r, P(color, a * .9, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1.2, w * .007)))
+    if QA is not None and a > .3: QA.append(("head", hx - r, hy - r, hx + r, hy + r, w))
+    hp = ((pts["sh"][0] * 2 + pts["hip"][0]) / 3, (pts["sh"][1] * 2 + pts["hip"][1]) / 3)
+    gem(c, hp[0], hp[1], w * .035, GOLD, a, inner=.6)
+    return pts
+
+
+def _ground(c, O, cam, a, y=0):
+    g1, g2 = _p(O, -480, y, cam), _p(O, 480, y + 6, cam)
+    if g1 and g2: c.drawLine(g1[0], g1[1], g2[0], g1[1], P(GOLD, .25 * a, StrokeWidth=2))
+
+
+def meal(c, O, cam, k, t, a=1.):
+    """سفرة: صحن طعام وكأسين بين شخصين جالسين، يمدون أيديهم للأكل."""
+    cl1, cl2 = _p(O, -260, 250, cam), _p(O, 260, 330, cam)
+    if not cl1 or not cl2: return
+    s = cl1[2]
+    c.drawOval(skia.Rect(cl1[0], cl1[1], cl2[0], cl2[1]), P(col(120, 90, 50), .55 * a))
+    pl = _p(O, 0, 285, cam); c.drawOval(skia.Rect(pl[0] - 90 * s, pl[1] - 26 * s, pl[0] + 90 * s, pl[1] + 26 * s), P(CREAM, a))
+    food = skia.Path(); food.moveTo(pl[0] - 62 * s, pl[1]); food.quadTo(pl[0], pl[1] - 70 * s, pl[0] + 62 * s, pl[1]); food.close()
+    c.drawPath(food, P(col(214, 160, 80), a))
+    for sx in (-170, 170):        # كأسان
+        cp = _p(O, sx, 270, cam); c.drawRect(skia.Rect(cp[0] - 16 * s, cp[1] - 50 * s, cp[0] + 16 * s, cp[1]), P(col(190, 225, 240), .8 * a))
+    reach = min(1, k * 1.5)
+    for sx, face in ((-330, 1), (330, -1)):
+        po = dict(POSES["sit"]); po["ha"] = (.16 + .2 * reach, -.27 + .12 * reach); po["el"] = (.1 + .08 * reach, -.32 + .05 * reach)
+        body(c, O, cam, sx, 300, 380, po, CREAM, a, face=face)
+    _box("obj", [cl1, cl2, _p(O, -420, 50, cam), _p(O, 420, 330, cam)])
+
+
+def circle(c, O, cam, k, t, a=1.):
+    """حلقة: ناس جالسين في دائرة، ونور في وسطها يكبر ويصل لقلوبهم (مجلس علم، ذكر، اجتماع)."""
+    n = 7; pts = []
+    for i in range(n):
+        ang = math.pi / 2 + i * 2 * math.pi / n; x, z = math.cos(ang) * 300, math.sin(ang) * 300
+        pts.append((z, x, ang))
+    for z, x, ang in sorted(pts, key=lambda q: -q[0]):           # البعيد أولًا
+        body(c, O, cam, x, 330, 300, POSES["sit"], CREAM, a * (.7 + .3 * min(1, k * 2)), face=-1 if x > 0 else 1, z=z)
+    ctr = _p(O, 0, 300, cam)
+    if ctr:
+        s = ctr[2]; c.drawCircle(ctr[0], ctr[1] - 40 * s, (40 + 160 * k) * s, glow(GOLD_L, .55 * a, (30 + 60 * k) * s))
+        c.drawCircle(ctr[0], ctr[1] - 40 * s, 18 * s, P(col(255, 240, 200), a))
+    _box("obj", [_p(O, -380, 0, cam), _p(O, 380, 360, cam)])
+
+
+def read(c, O, cam, k, t, a=1.):
+    """شخص جالس يقرأ كتابًا مفتوحًا (صفحات بلا كتابة)، ونور يصعد من الكتاب لقلبه."""
+    pts = body(c, O, cam, -40, 330, 520, POSES["read"], CREAM, a)
+    if not pts: return
+    hx, hy = pts["ha"][0], pts["ha"][1]; s = pts["hip"][2]
+    bk = skia.Path(); bk.moveTo(hx - 70 * s, hy - 10 * s); bk.lineTo(hx, hy + 6 * s); bk.lineTo(hx + 70 * s, hy - 10 * s); bk.lineTo(hx + 70 * s, hy - 60 * s); bk.lineTo(hx, hy - 44 * s); bk.lineTo(hx - 70 * s, hy - 60 * s); bk.close()
+    c.drawPath(bk, P(col(250, 244, 225), a)); c.drawPath(bk, P(GOLD, a, Style=skia.Paint.kStroke_Style, StrokeWidth=3 * s))
+    for i in range(4):
+        for sx in (-1, 1): c.drawLine(hx + sx * 12 * s, hy - 46 * s + i * 9 * s, hx + sx * 58 * s, hy - 50 * s + i * 9 * s, P(GOLD, .35 * a, StrokeWidth=2 * s))
+    for i in range(int(10 * k)):      # نور من الكتاب للقلب
+        u = ((t * .8 + i * .1) % 1.)
+        gx = hx + (pts["sh"][0] - hx) * u; gy = hy - 50 * s + (pts["sh"][1] + 80 * s - hy) * u
+        c.drawCircle(gx, gy, 6 * s, glow(GOLD_L, a * (1 - u), 3 * s))
+    _box("obj", [_p(O, -260, -60, cam), _p(O, 260, 340, cam)])
+
+
+def dua(c, O, cam, k, t, a=1.):
+    """شخص يرفع يديه بالدعاء، ونور ينزل من فوق لقلبه."""
+    po = pose_at(["stand", "dua"], min(1, k * 2.2))
+    pts = body(c, O, cam, 0, 380, 640, po, CREAM, a)
+    if not pts: return
+    s = pts["hip"][2]; top = _p(O, 0, -440, cam)
+    if top and k > .3:
+        g = min(1, (k - .3) / .5)
+        c.drawLine(top[0], top[1], pts["sh"][0], pts["sh"][1] + 60 * s, glow(GOLD_L, .5 * a * g, 30 * s))
+    _ground(c, O, cam, a, 382)
+    _box("obj", [_p(O, -200, -300, cam), _p(O, 200, 385, cam)])
+
+
+def mat(c, O, cam, x, y, a, w=200):
+    p1, p2, p3, p4 = _p(O, x - w * .55, y, cam, -40), _p(O, x + w * .95, y, cam, -40), _p(O, x + w * .95, y + 10, cam, 40), _p(O, x - w * .55, y + 10, cam, 40)
+    if not all((p1, p2, p3, p4)): return
+    pa = skia.Path(); pa.moveTo(*p1[:2]); pa.lineTo(*p2[:2]); pa.lineTo(*p3[:2]); pa.lineTo(*p4[:2]); pa.close()
+    c.drawPath(pa, P(col(130, 40, 45), .9 * a)); c.drawPath(pa, P(GOLD, .8 * a, Style=skia.Paint.kStroke_Style, StrokeWidth=3))
+
+
+def pray(c, O, cam, k, t, a=1.):
+    """سجادة صلاة وشخص يصلي: قيام، ركوع، سجود، جلوس (منظر جانبي)."""
+    mat(c, O, cam, 0, 380, a, 300)
+    body(c, O, cam, -60, 380, 560, pose_at(PRAYER, (k * 1.15) % 1. if k < 1 else .999), CREAM, a)
+    _box("obj", [_p(O, -260, -140, cam), _p(O, 300, 400, cam)])
+
+
+def phone_scene(c, O, cam, k, t, a=1.):
+    """شخص جالس رأسه في الهاتف، ضوء بارد على وجهه، والإشعارات تتكاثر."""
+    pts = body(c, O, cam, -60, 330, 520, POSES["phone"], CREAM, a)
+    if not pts: return
+    s = pts["hip"][2]; hx, hy = pts["ha"][0], pts["ha"][1]
+    phone_icon(c, hx + 10 * s, hy - 20 * s, 18 * s, 30 * s, a, k)
+    c.drawCircle(pts["head"][0], pts["head"][1], 70 * s, glow(COLD, .35 * a, 30 * s))
+    for i in range(int(8 * k)):
+        ang = i * .8 + t * .5; c.drawCircle(hx + math.cos(ang) * (120 + 15 * i) * s, hy - 60 * s + math.sin(ang) * (80 + 10 * i) * s, 8 * s, P(col(230, 70, 60), .8 * a))
+    _box("obj", [_p(O, -280, -60, cam), _p(O, 260, 340, cam)])
+
+
+def clock(c, O, cam, k, t, a=1.):
+    """ساعة كبيرة عقاربها تدور بسرعة: الوقت يمرّ."""
+    ce = _p(O, 0, -80, cam)
+    if not ce: return
+    s = ce[2]; R = 230 * s
+    c.drawCircle(ce[0], ce[1], R, P(col(20, 50, 44), a)); c.drawCircle(ce[0], ce[1], R, P(GOLD, a, Style=skia.Paint.kStroke_Style, StrokeWidth=10 * s))
+    for i in range(12):
+        an = i * math.pi / 6; c.drawLine(ce[0] + math.cos(an) * R * .82, ce[1] + math.sin(an) * R * .82, ce[0] + math.cos(an) * R * .93, ce[1] + math.sin(an) * R * .93, P(GOLD_L, a, StrokeWidth=5 * s))
+    mn = -math.pi / 2 + k * 12 * math.pi + t * .3; hr = -math.pi / 2 + k * math.pi
+    c.drawLine(ce[0], ce[1], ce[0] + math.cos(mn) * R * .78, ce[1] + math.sin(mn) * R * .78, P(CREAM, a, StrokeWidth=7 * s, StrokeCap=skia.Paint.kRound_Cap))
+    c.drawLine(ce[0], ce[1], ce[0] + math.cos(hr) * R * .5, ce[1] + math.sin(hr) * R * .5, P(CREAM, a, StrokeWidth=11 * s, StrokeCap=skia.Paint.kRound_Cap))
+    c.drawCircle(ce[0], ce[1], 12 * s, P(GOLD_L, a))
+    body(c, O, cam, -300, 420, 320, POSES["stand"], CREAM, a * .8)
+    _box("obj", [_p(O, -340, -320, cam), _p(O, 240, 420, cam)])
+
+
+def dawn(c, O, cam, k, t, a=1.):
+    """غرفة قبل الفجر: النافذة تضوي شوي بشوي، والشخص ينوض من فراشه ويقوم."""
+    w1, w2 = _p(O, 60, -330, cam), _p(O, 330, -60, cam)
+    if not w1 or not w2: return
+    s = w1[2]; lt = min(1, k * 1.4)
+    sky = skia.GradientShader.MakeLinear([(0, w1[1]), (0, w2[1])], [col(int(20 + 200 * lt), int(30 + 140 * lt), int(70 + 40 * lt)), col(int(10 + 240 * lt), int(20 + 190 * lt), int(50 + 60 * lt))])
+    c.drawRect(skia.Rect(w1[0], w1[1], w2[0], w2[1]), skia.Paint(Shader=sky, Alphaf=a))
+    c.drawRect(skia.Rect(w1[0], w1[1], w2[0], w2[1]), P(GOLD, a, Style=skia.Paint.kStroke_Style, StrokeWidth=8 * s))
+    c.drawLine((w1[0] + w2[0]) / 2, w1[1], (w1[0] + w2[0]) / 2, w2[1], P(GOLD, a, StrokeWidth=5 * s))
+    if lt > .3: c.drawCircle((w1[0] + w2[0]) / 2, w2[1] - 20 * s, 60 * s * lt, glow(col(255, 220, 150), .6 * a * lt, 30 * s))
+    b1, b2 = _p(O, -420, 250, cam), _p(O, 40, 330, cam)
+    if b1 and b2: c.drawRect(skia.Rect(b1[0], b1[1], b2[0], b2[1]), P(col(60, 70, 90), .9 * a)); c.drawRect(skia.Rect(b1[0], b1[1] - 30 * s, b1[0] + 90 * s, b1[1]), P(col(200, 200, 215), .8 * a))
+    u = max(0., min(1., (k - .25) / .6))
+    po = pose_at(["lie", "sit", "stand"], u)
+    body(c, O, cam, -190 + 120 * u, 250 + 130 * u * u if u < .5 else 380, 460, po, CREAM, a, face=1)
+    _box("obj", [_p(O, -430, -340, cam), _p(O, 340, 390, cam)])
+
+
+def doorway(c, O, cam, k, t, a=1.):
+    """باب الدار: بيت بسقف، الباب ينفتح وضوء دافئ يطلع، والشخص يرجع لداره."""
+    r1, r2 = _p(O, -300, -360, cam), _p(O, 300, 380, cam)
+    if not r1 or not r2: return
+    s = r1[2]
+    roof = skia.Path(); top = _p(O, 0, -360, cam); l = _p(O, -330, -150, cam); r = _p(O, 330, -150, cam)
+    roof.moveTo(*top[:2]); roof.lineTo(*l[:2]); roof.lineTo(*r[:2]); roof.close(); c.drawPath(roof, P(col(140, 70, 50), a))
+    wl, wr = _p(O, -280, -150, cam), _p(O, 280, 380, cam); c.drawRect(skia.Rect(wl[0], wl[1], wr[0], wr[1]), P(col(214, 196, 160), a))
+    d1, d2 = _p(O, -70, 120, cam), _p(O, 70, 380, cam); op = min(1, k * 1.6)
+    c.drawRect(skia.Rect(d1[0], d1[1], d2[0], d2[1]), P(col(255, 220, 150), a))
+    c.drawRect(skia.Rect(d1[0] + (d2[0] - d1[0]) * op, d1[1], d2[0], d2[1]), P(col(90, 50, 30), a))
+    if op > 0: c.drawCircle((d1[0] + d2[0]) / 2, d2[1], 200 * s * op, glow(col(255, 210, 140), .35 * a, 60 * s))
+    for wx in (-190, 190):
+        q1, q2 = _p(O, wx - 50, -60, cam), _p(O, wx + 50, 30, cam); c.drawRect(skia.Rect(q1[0], q1[1], q2[0], q2[1]), P(col(255, 220, 150), .85 * a))
+    u = min(1, k * 1.3)
+    body(c, O, cam, 260 - 240 * u, 390, 300, POSES["stand"], CREAM, a * (1 - .6 * max(0, k - .85) / .15), face=-1)
+    _box("obj", [r1, r2])
+
+
+def imitate(c, O, cam, k, t, a=1.):
+    """كبير وصغير جنب بعض على سجاجيد: الكبير يصلي والصغير يتبعه ويقلّده بعد لحظة (القدوة)."""
+    mat(c, O, cam, -230, 390, a, 230); mat(c, O, cam, 140, 390, a, 170)
+    u = (k * 1.1) % 1. if k < 1 else .999
+    body(c, O, cam, -260, 390, 520, pose_at(PRAYER, u), CREAM, a)
+    body(c, O, cam, 120, 390, 340, pose_at(PRAYER, max(0., u - .025)), GOLD_L, a)
+    _box("obj", [_p(O, -400, -100, cam), _p(O, 330, 400, cam)])
+
+
+DRAW.update({"meal": meal, "circle": circle, "read": read, "dua": dua, "pray": pray, "phone_scene": phone_scene,
+             "clock": clock, "dawn": dawn, "doorway": doorway, "imitate": imitate})

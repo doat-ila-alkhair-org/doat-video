@@ -1,9 +1,20 @@
 {
- "try": 1,
- "note": "مقارنة الكتّاب، جهة Groq فقط (Gemini بعد التجربة الكاملة). لا فيديو.",
- "contentId": "nOkuyxW2QRHYsxRoTCtH2A",
- "itemId": "ZaEuKyq-v8grINR_98zDpw",
- "mode": "compare",
- "seed": "samples/seed-motion",
- "writers": "groq:openai/gpt-oss-120b groq:qwen/qwen3.8-27b"
+ "try": 2,
+ "note": "مقارنة الكتّاب، جهة Groq: المقطع الجديد (مجالس العلم) للحكم على السيناريو، ومقطع العينة 4 لشرح الدارجة. بلا Gemini. لا فيديو.",
+ "jobs": [
+  {
+   "contentId": "excejpslHJ41-hblwjW0xw",
+   "itemId": "auto",
+   "mode": "compare",
+   "seed": "samples/seed-gatherings",
+   "writers": "groq:openai/gpt-oss-120b groq:qwen/qwen3.8-27b"
+  },
+  {
+   "contentId": "nOkuyxW2QRHYsxRoTCtH2A",
+   "itemId": "ZaEuKyq-v8grINR_98zDpw",
+   "mode": "compare",
+   "seed": "samples/seed-motion",
+   "writers": "groq:openai/gpt-oss-120b groq:qwen/qwen3.8-27b"
+  }
+ ]
 }
