@@ -18,10 +18,13 @@ for CID in $CANDS; do                                              # درس ما
 done
 [ -n "$OKL" ] || { lap no_lesson; echo "لا درس صالح: لا فيديو"; exit 3; }
 if [ ! -f "$WORK/storyboard.json" ]; then
-  python3 rooms/motion/storyboard.py "$WORK" write || { lap storyboard_failed; exit 3; }
+  set +e; python3 rooms/motion/storyboard.py "$WORK" write; RC=$?; set -e
+  if [ $RC -eq 5 ]; then lap queued; echo "حصة النموذج الجيد انتهت اليوم: الدرس يستنى الغد"; exit 5; fi
+  if [ $RC -ne 0 ]; then lap storyboard_failed; exit 3; fi
 fi
 lap storyboard
-python3 rooms/motion/render.py "$WORK" "$OUT" --stills; lap stills   # 6 لقطات
+python3 rooms/motion/render.py "$WORK" "$OUT" --stills; lap stills   # 6 لقطات + فحص التخطيط (تغطية رأس، خروج من الصورة)
+if ! python3 -c "import json,sys;sys.exit(0 if json.load(open('$OUT/layout_qa.json'))['ok'] else 1)"; then lap layout_failed; echo "فحص التخطيط فشل: لا فيديو"; exit 4; fi
 python3 rooms/story_check.py "$WORK" "$OUT" || true; lap check_stills  # قاعدة سامي أولًا: هل كل لقطة تبيّن معناها؟
 cp "$OUT/silent_check.json" "$OUT/silent_check_stills.json" 2>/dev/null || true
 if [ "$MODE" = "stills" ]; then V=""
@@ -38,7 +41,7 @@ if [ -n "$V" ]; then
   mkdir -p "$OUT/vcheck"; for k in $(seq 0 13); do ffmpeg -v error -y -ss $(python3 -c "print(round(($DUR-.3)*($k+.5)/14,2))") -i "$V" -frames:v 1 "$OUT/vcheck/key_$(printf %02d $k).jpg"; done
   python3 rooms/story_check.py "$WORK" "$OUT/vcheck" || true; lap check_video
 fi
-python3 - "$WORK" "$CID" "$MODE" <<'P'
+OUT_DIR="$OUT" python3 - "$WORK" "$CID" "$MODE" <<'P'
 import json, os, sys
 w, cid, mode = sys.argv[1:4]
 u = [json.loads(l) for l in open(os.path.join(w, "usage.jsonl")) if l.strip()]
@@ -46,7 +49,15 @@ t = dict(l.split() for l in open(os.path.join(w, "times.txt")))
 m = {"contentId": cid, "mode": mode, "model_calls": len(u), "model_calls_ok": sum(1 for x in u if x["ok"]),
      "by_host": {h: sum(1 for x in u if x["host"] == h) for h in {x["host"] for x in u}}, "model_sec": round(sum(x["sec"] for x in u)),
      "codes": sorted({x["code"] for x in u if x["code"]}), "times_sec": {k: int(v) for k, v in t.items()}}
-json.dump(m, open(os.path.join(w, "metrics.json"), "w"), indent=1); print("الأرقام:", json.dumps(m))
+def j(p):
+    try: return json.load(open(p))
+    except Exception: return {}
+out = os.environ.get("OUT_DIR", "")
+vc = j(os.path.join(out, "vcheck", "silent_check.json")) if mode == "full" else j(os.path.join(out, "silent_check_stills.json"))
+score = vc.get("score"); dp = vc.get("distinct_pictures")
+m["verdict"] = {"judge": score, "distinct_pictures": dp, "meaning_shown": j(os.path.join(out, "silent_check_stills.json")).get("meaning_shown"),
+                "pass": bool(score is not None and float(score) >= 7 and (dp or 0) >= 3)}
+json.dump(m, open(os.path.join(w, "metrics.json"), "w"), indent=1); print("الأرقام:", json.dumps(m, ensure_ascii=False))
 sb = json.load(open(os.path.join(w, "storyboard.json"))); ch = json.load(open(os.path.join(w, "choice.json")))
 rec = {"contentId": cid, "benefitId": ch.get("benefitId"), "benefit": ch.get("title", ""), "idea": sb.get("idea", ""), "cast": sb.get("cast"),
        "distraction": sb.get("distraction", "phones"), "meanings": sorted({b["meaning"] for b in sb["beats"]})}

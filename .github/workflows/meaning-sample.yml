@@ -15,7 +15,7 @@ concurrency:
 jobs:
   sample:
     runs-on: ubuntu-latest
-    timeout-minutes: 70
+    timeout-minutes: 355
     env:
       GITHUB_TOKEN: ${{ github.token }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -51,7 +51,7 @@ jobs:
       - name: الغرف الست
         id: make
         continue-on-error: true
-        timeout-minutes: 60
+        timeout-minutes: 345
         run: |
           export PYTHONUNBUFFERED=1
           # run.json: مهمة واحدة، أو "jobs": عدة مهام في نفس التشغيل (كل واحدة في work_N و out_N)
@@ -64,10 +64,30 @@ jobs:
             W=work; O=out; [ "$N" -gt 1 ] && W=work_$i && O=out_$i
             if [ -n "$SEED" ] && [ -d "$SEED" ]; then mkdir -p $W && cp "$SEED"/* $W/; fi
             echo "=== مهمة $i: $MODE $STAGE $CID ==="
-            if [ "$MODE" = "motion" ]; then ./make_motion.sh "$CID" "$IID" $W $O "$STAGE" 2>&1 | tee -a out-log.txt || true
+            if [ "$MODE" = "motion" ]; then
+              ./make_motion.sh "$CID" "$IID" $W $O "$STAGE" 2>&1 | tee -a out-log.txt; RC=${PIPESTATUS[0]}
+              if [ "$RC" = "5" ] && [ "$(g wait_for_quota "")" = "1" ]; then
+                # الحصة اليومية للنموذج الجيد انتهت: نستنى تجددها (منتصف الليل بتوقيت المحيط الهادئ ≈ 08:00 UTC) ونعاود نفس الدرس
+                S=$(python3 -c "import datetime as d;n=d.datetime.utcnow();r=n.replace(hour=8,minute=5,second=0,microsecond=0);r=r if r>n else r+d.timedelta(days=1);print(min(int((r-n).total_seconds()),19800))")
+                echo "ننتظر تجدد الحصة: $S ث" | tee -a out-log.txt; sleep "$S"
+                ./make_motion.sh "$CID" "$IID" $W $O "$STAGE" 2>&1 | tee -a out-log.txt || true
+              fi
             elif [ "$MODE" = "story" ]; then ./make_story.sh "$CID" "$IID" $W $O "$STAGE" 2>&1 | tee -a out-log.txt || true
             else ./make_meaning.sh "$CID" "$IID" $W $O 2>&1 | tee -a out-log.txt || true; fi
           done
+      - name: حفظ سجل الأفكار في المستودع (حتى الفيديو التالي ما يعاودش نفس الفكرة)
+        if: always()
+        run: |
+          if ! git diff --quiet -- state/ideas.json 2>/dev/null; then
+            git config --global user.name "github-actions[bot]"
+            git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            cp state/ideas.json /tmp/ideas.json
+            for i in 1 2 3; do
+              git checkout -q -- state/ideas.json; git fetch -q origin "$GITHUB_REF_NAME" && git checkout -q -B save "origin/$GITHUB_REF_NAME" && cp /tmp/ideas.json state/ideas.json \
+                && git add state/ideas.json && git commit -q -m "سجل الأفكار: فيديو جديد [skip ci]" && git push -q origin "save:$GITHUB_REF_NAME" && break
+              sleep 5
+            done
+          fi
       - name: تشفير النتيجة ووضعها في meaning-out
         if: always()
         run: |

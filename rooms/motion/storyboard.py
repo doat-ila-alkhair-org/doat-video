@@ -9,7 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOMS = os.path.dirname(HERE)
 sys.path.insert(0, ROOMS); sys.path.insert(0, HERE)
 from common import norm, norm_text, sim, PROPHET
 from llm import ask_json, LOG
-from meanings import MEANINGS, ALIASES, ROLES, DISTRACTIONS
+from meanings import MEANINGS, ALIASES, ROLES, DISTRACTIONS, STATIONS, GROUP
 
 work, step = sys.argv[1], sys.argv[2]
 L = json.load(open(os.path.join(work, "lesson.json")))
@@ -17,7 +17,11 @@ IDEAS_P = os.path.join(ROOT, "state", "ideas.json")
 IDEAS = json.load(open(IDEAS_P)) if os.path.exists(IDEAS_P) else []
 LESSONS = open(os.path.join(HERE, "LESSONS.md")).read()
 TRIES = int(os.environ.get("SB_TRIES", "6"))
-NO_DRAW = re.compile(PROPHET.pattern + r"|صلي الله عليه|الملائكه|ملائكه|الانبياء|جبريل|الصحابي|صحابي")      # فوائد قائمة على من لا يُرسم: نتركها إن وُجد غيرها
+NO_DRAW = re.compile(PROPHET.pattern + r"|صلي الله عليه|الملائكه|ملائكه|الانبياء|(?:^| )(?:ال)?نبي(?: |$)|جبريل|الصحابي|صحابي|رضي الله|"
+                     r"قال رسول|سمعت رسول|يا ايها الناس ان|حدثنا|اخبرنا|حدثني|عن ابي|عن عبد الله|روي عن|في الحديث|في حديث|يقول صلي")
+# مقطع فيه كلام النبي ﷺ أو صحابي أو قصته، أو ذكر نبي أو ملَك: لا يُرسم فيه شخص، فنتركه (عند الشك نتركه)
+NEG = [("لا", "يجوز"), ("لا", "يحل"), ("لا", "ينبغي")]; NEG1 = {"حرام", "محرم", "نهي", "نهانا", "اياك", "احذر", "احذروا", "يحرم", "تحريم"}
+HAPPENING = {"wither", "distract", "thin", "dim", "door_close", "feed_shell"}     # صور تُري الشيء يحدث
 
 CHOOSE_SYS = """أنت مخرج فيديو دعوي قصير (30 إلى 45 ثانية) بأسلوب موشن سينمائي: فضاء من نور، أشخاص من نور بلا وجوه، قلب كل شخص جوهرة،
 خيوط نور تربط الناس، أشياء تجرّ الإنسان (هواتف، مال، ظلال)، دخول الكاميرا إلى القلب، بذرة نور تنبت شجرة، حلقة نور تحمي.
@@ -32,7 +36,7 @@ CHOOSE_SYS = """أنت مخرج فيديو دعوي قصير (30 إلى 45 ثا�
 if step == "choose":
     from passage import choose
     used = [i.get("benefitId") for i in IDEAS if i.get("contentId") == L["contentId"] and i.get("benefitId")]
-    for k in range(3):     # مقطع يحكي قصة صحابي أو نبي أو ملائكة: لا يُرسم ولو بلا وجه، نختار فائدة أخرى
+    for k in range(4):     # مقطع يحكي قصة صحابي أو نبي أو ملائكة: لا يُرسم ولو بلا وجه، نختار فائدة أخرى
         CH = choose(work, L, CHOOSE_SYS, avoid=used, prefer_not=NO_DRAW)
         q = " ".join(CH["sentences"][0]["words"])
         if not NO_DRAW.search(norm_text(q)) and CH.get("kind", "explanation") == "explanation": sys.exit(0)
@@ -47,8 +51,8 @@ WORDS = [w for s in st["sentences"] for w in s["words"]]; NW = [norm(w["w"]) for
 quote = " ".join(w["w"] for w in WORDS)
 TARGET = {k for k, v in MEANINGS.items() if v[1]}
 INSIDE_OK = {"pulse", "feed_shell", "ignite", "dim", "dive"}         # ما يُرى وهي داخل القلب
-EXIT = {"pull_out", "guard", "hold"}
-ENDS = {"hold", "guard", "ignite", "grow"}
+EXIT = {"pull_out", "guard", "hold"} | set(STATIONS)
+ENDS = {"hold", "guard", "ignite", "grow", "crowd_spread", "rain", "door_open", "lamp", "chain_break"}
 
 
 def pos(ph, start=0):
@@ -89,12 +93,18 @@ def validate(sb):
         if i == 0 and k > 2: E.append("beat 0 must start at the first word of the quote")
         if k - max(last, 0) > 14 and i > 0: E.append(f"beat {i}: more than 14 words without a new beat before '{b.get('at')}' (add a beat in between)")
         if inside and m not in INSIDE_OK | EXIT: E.append(f"beat {i}: '{m}' is not visible while the camera is inside the heart; come out first (pull_out, guard or hold)")
+        nxt = pos(beats[i + 1].get("at", ""), k + 1)[0] if i + 1 < len(beats) else len(NW)
+        win = NW[k:(nxt or len(NW))]
+        forbids = any(w in NEG1 for w in win) or any(win[j] == a_ and j + 1 < len(win) and win[j + 1] == b_ for j in range(len(win)) for a_, b_ in NEG)
+        if forbids and m in HAPPENING: E.append(f"beat {i}: the words here forbid something; show it being prevented (guard, wall, break_free, chain_break), never happening ('{m}' shows it happening)")
         if m == "dive": inside = True
         if m in EXIT: inside = False
         last, lastpos = k, k
     if beats and len(NW) - lastpos > 16: E.append("the last beats leave the end of the quote empty: add a beat near the end")
     if inside: E.append("the camera stays inside the heart at the end: come out with pull_out, guard or hold")
     if beats and beats[-1].get("meaning") not in ENDS: E.append(f"end on one of {sorted(ENDS)}")
+    if len({GROUP.get(b.get("meaning")) for b in beats if b.get("meaning") in GROUP}) < 3:
+        E.append("show at least 3 clearly different pictures: mix meanings from different groups (people, inside the heart, society, growth, and the stations: path_split, scale, door, lamp, wall, rain, chain_break, mirror, crowd_spread, each a different place)")
     if len({b.get("meaning") for b in beats}) < 6: E.append("use at least 6 different meanings so the picture keeps changing")
     from collections import Counter
     for m_, n_ in Counter(b.get("meaning") for b in beats).items():
@@ -129,6 +139,8 @@ Other rules:
 - Cast: "a" (the main person, drawn on the left) and optionally "b" (a second person, on the right). Roles: {", ".join(ROLES)}. Use "b": null for a lesson about one person and their own heart.
 - "distraction" (what pulls a person away, used by 'distract'): {", ".join(DISTRACTIONS)}. phones = screens and distractions, coins = money and the world, shadows = desires and heedlessness.
 - With a solo cast ("b": null) you may NOT use {", ".join(sorted(TARGET))} (they need two people).
+- The stations ({", ".join(STATIONS)}) are each a DIFFERENT PLACE in space; the camera travels there and back. Use them to give each part of the lesson its own picture. The video must show at least 3 clearly different pictures (different place, scale or subject).
+- When the sheikh FORBIDS something (لا يجوز، لا يحل، حرام، نهى...), show it being PREVENTED (guard, wall, break_free, chain_break, door_close on the wrong), never happening.
 - 'dive' goes into the heart of b (or of a when alone). While inside, only {", ".join(sorted(INSIDE_OK))} are visible; leave with pull_out, guard or hold.
 - Each beat starts at a phrase: "at" = its first 2-3 words copied exactly from the quote, in order. The first beat starts at the first word. A new beat every 5 to 10 words. Never more than 14 words without one; count the words.
 - Story with a turn: setup (what the sheikh names), the problem growing, a clear turning point, the answer. End on the warmest moment, held: hold, guard, ignite or grow.
@@ -156,7 +168,10 @@ JSON format:
 
 calls, t0, best, errs, prev = 0, time.time(), None, None, ""
 for k in range(TRIES):
-    res, who = ask_json(SYS, user(prev, errs)); calls += 1
+    res, who = ask_json(SYS, user(prev, errs), tier="best"); calls += 1
+    if who == "QUOTA_OUT":       # الحصة اليومية للنموذج الجيد انتهت: الدرس يستنى الغد، لا نكتب بنموذج أضعف
+        json.dump({"queued": True, "reason": "best model daily quota used up; resets at midnight Pacific", "calls": calls}, open(os.path.join(work, "queued.json"), "w"))
+        sys.exit(5)
     if not res: print(f"محاولة {k + 1}: النموذج لم يرد", flush=True); time.sleep(20); continue
     errs = validate(res); prev = json.dumps(res, ensure_ascii=False)[:6000]
     print(f"محاولة {k + 1}: {len(errs)} ملاحظة", flush=True)

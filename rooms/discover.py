@@ -41,7 +41,9 @@ for cid in ids:
     nb = len([b for b in mat.get("benefit", []) if b.get("startMs") is not None]); ns = len(mat.get("segment", []))
     tried.append([cid, c.get("visibility"), c.get("kind"), ns, nb])
     seerah = re.search(r"السيرة|السيره|غزوة|غزوه|الصحابة|الصحابه|سيرة", c.get("title", ""))   # دروس السيرة تحكي عن النبي ﷺ والصحابة: آخر خيار
-    if c.get("visibility") == "public" and c.get("kind") != "council" and ns > 50 and nb >= 3 and seerah: later.append(cid); continue
+    if c.get("visibility") == "public" and c.get("kind") != "council" and ns > 50 and nb >= 3 and seerah:
+        if os.environ.get("DOAT_SKIP_SEERAH", "1") != "1": later.append(cid)
+        continue
     if c.get("visibility") == "public" and c.get("kind") != "council" and ns > 50 and nb >= 3:
         picks.append(cid)
         if len(picks) >= 3: break

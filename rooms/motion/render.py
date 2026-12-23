@@ -5,7 +5,9 @@ import json, math, os, random, re, subprocess, sys, wave
 import numpy as np, skia, uharfbuzz as hb
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(HERE))
-from meanings import MEANINGS, ALIASES, ROLES
+from meanings import MEANINGS, ALIASES, ROLES, STATIONS, STATION_OF
+import stations as STN
+QA = None          # فحص التخطيط: كل عنصر يسجل إطاره (رأس، شجرة، محطة) في اللقطات الثابتة
 BRAND = json.load(open(os.path.join(os.path.dirname(HERE), "config.json"))).get("brand", {})
 
 W, H = 1080, 1920; FPS = 30; SH = 1300                    # الصورة فوق صندوق الكتابة
@@ -50,6 +52,10 @@ for b in SB["beats"]:
 CAST = SB.get("cast") or {"a": "adult", "b": "child"}
 DISTRACT = SB.get("distraction", "phones")
 BEATS.sort(key=lambda b: b["t"])
+ST_POS = {}                    # كل محطة في مكان آخر من الفضاء: الكاميرا تسافر لها
+for b in BEATS:
+    nm = STATION_OF.get(b["meaning"])
+    if nm and nm not in ST_POS: j = len(ST_POS); ST_POS[nm] = np.array([2600. * (j + 1), (-80. if j % 2 else 80.), 0.])
 for i, b in enumerate(BEATS): b["t1"] = BEATS[i + 1]["t"] if i + 1 < len(BEATS) else VOICE_END + HOLD
 def since(meaning, subj=None, t=0.):
     """كم مرّ على آخر ظهور لهذا المعنى (وقت البداية والنهاية)، أو None."""
@@ -64,7 +70,8 @@ def prog(meaning, t, subj=None, dur=None):
 # ثلاثة ألوان فقط مع الأسود والأبيض: الذهبي (القلب)، الكريمي (الوالد)، البارد (الملهيات). أخضر الهوية في الضباب.
 F = 1000.; CY = SH * .56
 rnd = random.Random(7)
-STARS = [(rnd.uniform(-4000, 4000), rnd.uniform(-4000, 4000), rnd.uniform(800, 6000), rnd.random()) for _ in range(420)]
+_XR = 4000 + max([p_[0] for p_ in ST_POS.values()] + [0])
+STARS = [(rnd.uniform(-4000, _XR), rnd.uniform(-4000, 4000), rnd.uniform(800, 6000), rnd.random()) for _ in range(int(420 * _XR / 4000))]
 DUST = [(rnd.uniform(-1600, 1600), rnd.uniform(-1500, 1500), rnd.uniform(-900, 700), rnd.random()) for _ in range(90)]
 HP, HC = np.array([-210., -150., 0.]), np.array([170., 40., 0.])          # قلب الوالد وقلب الولد (في الصدر)
 SOLO = not (SB.get("cast") or {"b": "child"}).get("b")                          # درس عن شخص واحد وقلبه
@@ -92,12 +99,12 @@ def last_of(kinds, t):
 
 def mode(t):
     """outside: نشوف الشخصين والكون؛ inside: داخل قلب الولد. والانتقال (0..1) يمر عبر وجه الجوهرة."""
-    b = last_of(("dive", "pull_out", "guard", "hold"), t)
+    b = last_of(("dive", "pull_out", "guard", "hold") + tuple(STATIONS), t)
     if not b: return "outside", 0., None
     if b["meaning"] == "dive":
         k = cl((t - b["t"]) / 1.3); return ("dive", k, b) if k < 1 else ("inside", 1., b)
-    if b["meaning"] in ("pull_out", "guard", "hold"):
-        prev = last_of(("dive",), b["t"] - .01); was_in = prev is not None and (last_of(("pull_out", "guard", "hold"), b["t"] - .01) or {"t": -1})["t"] < prev["t"]
+    if b["meaning"] in ("pull_out", "guard", "hold") + tuple(STATIONS):
+        prev = last_of(("dive",), b["t"] - .01); was_in = prev is not None and (last_of(("pull_out", "guard", "hold") + tuple(STATIONS), b["t"] - .01) or {"t": -1})["t"] < prev["t"]
         k = cl((t - b["t"]) / .9)
         if was_in and k < 1: return "exit", k, b
         return "outside", 1., b
@@ -105,8 +112,10 @@ def mode(t):
 
 SHOT = {"appear": "medium", "connect": "wide", "distract": "close_parent", "thin": "wide", "dim": "close_child", "break_free": "medium",
         "approach": "medium", "pulse": "medium", "guard": "medium", "hold": "wide"}
+for _m in STATIONS: SHOT[_m] = "st:" + STATION_OF[_m]
 def framing(kind, t):
-    """حجم اللقطة: عامة، متوسطة (الاثنين يملؤون الصورة)، قريبة على واحد."""
+    """حجم اللقطة: عامة، متوسطة (الاثنين يملؤون الصورة)، قريبة على واحد، أو محطة."""
+    if kind.startswith("st:"): o = ST_POS[kind[3:]]; return np.array([o[0], o[1] - 30., -980.])
     if kind == "close_parent": return np.array([HP[0] - 60, HP[1] - 120, -640.])
     if kind == "close_child": return np.array([HC[0], HC[1] - 60, -560.])
     if kind == "wide": return np.array([-20., -40., -1150.])
@@ -202,6 +211,7 @@ def figure(c, hx, hy, h, color, a, bow=0., lean=0., arm=0., face=1, reach=0., ph
             ex = x0 + front * (h * .14 + reach * h * .26); ey = hy + h * .22 * (1 - reach) - reach * h * .02
             arm_to(front, ex, ey)
         arm_to(back, x0 + back * h * .14, hy + h * .22)          # الذراع البعيدة على جنبها (الحضن تُرسم الذراع القريبة وحدها)
+    if QA is not None and a > .3: QA.append(("head", hx_ - r, hy_ - r, hx_ + r, hy_ + r))
     c.drawCircle(hx_, hy_, r, P(color, a * .3)); c.drawCircle(hx_, hy_, r, P(color, a * .9, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1.2, h * .007)))
     c.drawCircle(hx_, hy_, r * 1.1, glow(color, a * .25, r * .5))
     return (x0 + f * h * .1, hy - h * .07)
@@ -218,8 +228,8 @@ def phone_icon(c, x, y, w_, h_, a, k=0.):
 def embrace_arm(c, pp, pc, a):
     """ذراع الوالد من كتفه تلفّ كتفي الولد."""
     hP, hC = FIG_P * pp[2], FIG_C * pc[2]
-    s0 = (pp[0] + hP * .12, pp[1] - hP * .14); e0 = (pc[0] + hC * .16, pc[1] - hC * .02)     # من الكتف القريب، يلف ظهر الولد، واليد على جنبه البعيد
-    ap = skia.Path(); ap.moveTo(*s0); ap.cubicTo(s0[0] + hP * .1, s0[1] - hP * .02, e0[0] + hC * .08, e0[1] - hC * .2, *e0)
+    s0 = (pp[0] + hP * .12, pp[1] - hP * .14); e0 = (pc[0] + hC * .1, pc[1] - hC * .155)     # من الكتف القريب، يلف ظهر الولد، واليد على كتفه البعيد
+    ap = skia.Path(); ap.moveTo(*s0); ap.cubicTo(s0[0] + hP * .08, s0[1] - hP * .03, e0[0] - hC * .05, e0[1] - hC * .06, *e0)
     c.drawPath(ap, P(CREAM, a * .7, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1.5, hP * .012), StrokeCap=skia.Paint.kRound_Cap))
     c.drawPath(ap, glow(CREAM, a * .25, hP * .01))
     c.drawCircle(e0[0], e0[1], hP * .016, P(CREAM, a * .7))
@@ -249,6 +259,10 @@ def tree(c, cam, base, grow, wither, t):
             if pr: c.drawCircle(pr[0], pr[1], 9 * pr[2] * k, glow(GOLD_L, .9 * (1 - wither * .7), 4 * pr[2])); c.drawCircle(pr[0], pr[1], 5 * pr[2] * k, P(GOLD, 1 - wither * .6))
     pb = proj(base, cam)
     if pb: c.drawCircle(pb[0], pb[1], 30 * pb[2], glow(GOLD_L, .6 * (1 - wither * .5), 14 * pb[2]))
+    if QA is not None and grow > .3:
+        ps = [proj(base + np.array([x_, y_, 0]), cam) for x_, y_ in ((-190, -760), (190, -760), (0, 0))]
+        ps = [q for q in ps if q]
+        if ps: QA.append(("tree", min(q[0] for q in ps), min(q[1] for q in ps), max(q[0] for q in ps), max(q[1] for q in ps)))
 
 def outside(c, t, cam, S):
     for (x, y, z, k) in STARS:
@@ -347,6 +361,15 @@ def outside(c, t, cam, S):
                 ang = k * math.pi / 5 + t * .25; L = 24 * pc[2] * (2.5 + 5 * S["ignite"])
                 c.drawLine(pc[0] + math.cos(ang) * 30 * pc[2], pc[1] + math.sin(ang) * 30 * pc[2], pc[0] + math.cos(ang) * L, pc[1] + math.sin(ang) * L,
                            P(GOLD_L, .45 * S["ignite"], Style=skia.Paint.kStroke_Style, StrokeWidth=3 * pc[2], StrokeCap=skia.Paint.kRound_Cap))
+    # المحطات (أماكن أخرى في الفضاء)
+    for nm, o in ST_POS.items():
+        ms = [b_ for b_ in BEATS if STATION_OF.get(b_["meaning"]) == nm and b_["t"] <= t]
+        if not ms: continue
+        po = proj(o, cam)
+        if not po or not (-1400 < po[0] < W + 1400): continue
+        lb = ms[-1]; k_ = cl((t - lb["t"]) / max(2.5, min(5., lb["t1"] - lb["t"])))
+        if nm == "door": STN.door(c, o, cam, k_, t, closing=lb["meaning"] == "door_close")
+        else: STN.DRAW[nm](c, o, cam, k_, t)
     return pc
 
 def inside(c, t, S, a=1.):
@@ -411,8 +434,8 @@ def state(t):
     S["lit_in"] = ss((t - pu["t"]) / 2.) if pu else 0.
     S["pulse_t"] = (t - pu["t"]) if pu else -1
     S["feed"] = ss(prog("feed_shell", t, None, 3.5)); S["ignite"] = ss(prog("ignite", t, None, 1.6))
-    S["guard"] = ss(prog("guard", t, None, 1.6)); S["net"] = ss(prog("pull_out", t, None, 2.)) * (1 - ss(prog("dive", t, None, 1.)) if last_of(("dive",), t) and last_of(("dive",), t)["t"] > (last_of(("pull_out",), t) or {"t": -1})["t"] else 1) if last_of(("pull_out",), t) else 0.
-    S["embrace"] = ss(prog("hold", t, None, 1.5)) + ss(prog("guard", t, None, 1.5)) * .8; S["embrace"] = cl(S["embrace"])
+    S["guard"] = ss(prog("guard", t, None, 1.6)); S["net"] = ss(prog("pull_out", t, None, 2.)) * (1 - ss(prog("dive", t, None, .45)) if last_of(("dive",), t) and last_of(("dive",), t)["t"] > (last_of(("pull_out",), t) or {"t": -1})["t"] else 1) if last_of(("pull_out",), t) else 0.
+    S["embrace"] = ss(prog("hold", t, None, 1.5)) + ss(prog("guard", t, None, 1.5)) * .8; S["embrace"] = 0. if SOLO else cl(S["embrace"])
     if S["ignite"] > 0: S["dim"] = 0.
     S["seed"] = ss(prog("plant", t, None, 1.)) if since("plant", None, t) else 0.
     S["grow"] = ss(prog("grow", t, None, 3.)) if since("grow", None, t) else 0.
@@ -523,6 +546,8 @@ def outro(c, t):
     gem(c, W / 2, 700, 46, GOLD, k, inner=.8)
 
 surf = skia.Surface(W, H)
+def _bind(): STN.bind(globals())
+_bind()
 def render_at(t, captions=True):
     c = surf.getCanvas(); c.clear(0xFF000000)
     c.save(); c.clipRect(skia.Rect(0, 0, W, SH)); draw_world(c, min(t, VOICE_END + HOLD)); c.restore()
@@ -533,9 +558,23 @@ def render_at(t, captions=True):
 
 if STILLS:
     ts = SB.get("stills") or [b["t"] + .8 for b in BEATS[:: max(1, len(BEATS) // 6)]][:6]
+    errs = []
     for n, t in enumerate(ts[:6]):
-        render_at(t).save(os.path.join(OUT, f"still_{n}.jpg"), skia.kJPEG, 90); render_at(t, False).save(os.path.join(OUT, f"key_{n}.jpg"), skia.kJPEG, 88)
-    print("لقطات ثابتة:", len(ts[:6])); sys.exit(0)
+        render_at(t).save(os.path.join(OUT, f"still_{n}.jpg"), skia.kJPEG, 90)
+        QA = []; STN.QA = QA; render_at(t, False).save(os.path.join(OUT, f"key_{n}.jpg"), skia.kJPEG, 88)
+        heads = [q for q in QA if q[0] == "head"]
+        for q in QA:            # فحص التخطيط: ما يخرج من الصورة وما يغطي رأس شخص
+            if q[0] in ("tree", "obj"):
+                w_, h_ = max(1, q[3] - q[1]), max(1, q[4] - q[2])
+                inside_ = max(0, min(q[3], W) - max(q[1], 0)) * max(0, min(q[4], SH) - max(q[2], 230)) / (w_ * h_)
+                if inside_ < .85: errs.append(f"still {n} ({t:.1f}s): {q[0]} goes out of the frame ({round(100 * (1 - inside_))}% outside)")
+            if q[0] == "tree":
+                for hd in heads:
+                    if q[1] < hd[3] and hd[1] < q[3] and q[2] < hd[4] and hd[2] < q[4] - (q[4] - q[2]) * .0:
+                        if not (hd[3] < q[1] + (q[3] - q[1]) * .25 or hd[1] > q[3] - (q[3] - q[1]) * .25): errs.append(f"still {n} ({t:.1f}s): the tree covers a person's head")
+        QA = None; STN.QA = None
+    json.dump({"ok": not errs, "errors": errs}, open(os.path.join(OUT, "layout_qa.json"), "w"), ensure_ascii=False, indent=1)
+    print("لقطات ثابتة:", len(ts[:6]), "| فحص التخطيط:", "سليم" if not errs else "; ".join(errs)); sys.exit(0)
 
 SR = 48000
 with wave.open(st["voice"]) as w: voice = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768

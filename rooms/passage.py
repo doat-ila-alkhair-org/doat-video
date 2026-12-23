@@ -39,7 +39,7 @@ def choose(work, L, sys_prompt, avoid=(), prefer_not=None):
     {"benefit_id": "...", "seg_from": 0, "seg_to": 0, "quote": "المقطع حرفيًا", "meaning": "معنى الفائدة في سطر بالعربية",
      "why_visual": "لماذا تُرسم بأفعال (سطر)",
  "kind": "explanation | hadith_text | story_of_prophet_or_companions (هل المقطع شرح الشيخ بكلامه، أم نص حديث يقوله النبي ﷺ، أم حكاية عن النبي ﷺ أو صحابي)"}""")
-    res, who = ask_json(SYS, USER)
+    res, who = ask_json(SYS, USER, tier="lite")
     if not res: json.dump({"provider": None, "log": LOG[-20:]}, open(cpath, "w"), ensure_ascii=False); sys.exit("الاختيار مؤجل: Gemini لم يرد")
     a, b = sorted((int(res.get("seg_from", 0)), int(res.get("seg_to", 0))))
     ben = next((x for x in timed if x["id"] == res.get("benefit_id")), None) or (timed[0] if L["itemId"] != "auto" and timed else None)

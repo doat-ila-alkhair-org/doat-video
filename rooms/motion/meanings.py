@@ -19,7 +19,24 @@ MEANINGS = {
     "plant":      ("a seed of light is planted in the ground of light (a deed, a word, a start)", False),
     "grow":       ("the seed grows into a tree of light with golden leaves (reward, growth, lasting good)", False),
     "wither":     ("the tree dims and its leaves fall (a deed spoiled, neglect, sin)", False),
+    # ── محطات: كل واحدة مكان آخر في الفضاء، والكاميرا تسافر لها (صورة مختلفة) ──
+    "path_split": ("a road of light forks; a small figure walks up and takes the lit road while the dark one fades (choice, guidance, the right way)", False),
+    "scale":      ("a balance: grains of light fall into one pan and it tips down (deeds weighed, justice, reward)", False),
+    "door_open":  ("a tall door of light opens and warm light floods out onto a small figure walking in (repentance accepted, mercy, opportunity)", False),
+    "door_close": ("a door of light closes and its light narrows to nothing (a missed chance, a deadline, too late)", False),
+    "lamp":       ("one figure carries a small flame and passes it to another, whose heart lights (teaching, passing on knowledge, advice)", False),
+    "wall":       ("golden bricks rise one by one into a wall that shields a small figure from dark specks (building habits, patience, protection)", False),
+    "rain":       ("rain falls on dry cracked ground; the cracks heal and sprouts of light rise (mercy, revival, the Quran reviving hearts)", False),
+    "chain_break":("a figure is bound by a chain; the links crack and fall, and the figure stands straight and lights (freedom from a sin or a habit)", False),
+    "mirror":     ("a figure faces a mirror; the reflection shows its heart, dim at first, then lit (self-reflection, self-accounting, sincerity)", False),
+    "crowd_spread": ("a crowd of dim figures; one lights, and the light spreads from person to person (good example, influence, calling others to good)", False),
 }
+STATIONS = ["path_split", "scale", "door_open", "door_close", "lamp", "wall", "rain", "chain_break", "mirror", "crowd_spread"]
+STATION_OF = {m: ("door" if m.startswith("door") else m) for m in STATIONS}
+# مجموعات الصورة: الفيديو لازم يمر على 3 مجموعات مختلفة على الأقل (مكان أو حجم أو موضوع مختلف)
+GROUP = {**{m: "people" for m in ("appear", "connect", "distract", "thin", "break_free", "approach", "pulse", "dim", "guard", "hold")},
+         **{m: "inside" for m in ("dive", "feed_shell", "ignite")}, "pull_out": "society",
+         **{m: "growth" for m in ("plant", "grow", "wither")}, **{m: "st_" + STATION_OF[m] for m in STATIONS}}
 # الشخصان: a (الكبير، على اليسار) و b (الأصغر، على اليمين). أدوارهما تختار الطول والشكل.
 SUBJECTS = ["a", "b", "idea"]
 ALIASES = {"parent": "a", "child": "b"}

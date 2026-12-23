@@ -15,7 +15,7 @@ if os.path.exists(SBP) and len(keys) == len(json.load(open(SBP)).get("stills_exp
 FIRST = ("FIRST QUESTION, the most important: the picture must show what the words mean. For each frame below, here is the meaning it should show; "
          "rate each frame 0-2 (0 = a viewer could not tell this meaning from the picture, 2 = clear) in per_frame, and explain the weakest one. "
          + " ".join(f"Frame {i + 1}: {e}." for i, e in enumerate(EXP)) + " ") if EXP else ""
-parts = [{"text": (FIRST + "These are frames, in order, from a short silent animation with faceless figures (no sound; ignore any caption text). "
+parts = [{"text": (FIRST + "Also count distinct_pictures: how many clearly different pictures appear across the frames (different place, scale or subject; the same figure in the same setting counts once). " + "These are frames, in order, from a short silent animation with faceless figures (no sound; ignore any caption text). "
                    "First, describe in 2-3 English sentences the story you see happening, as a viewer who knows nothing else. "
                    f"Then rate 0-10 how clearly this silent story conveys this lesson: \"{sc.get('meaning')}\" (expected: \"{sc.get('silent_expect')}\"). "
                    "Be strict: 8+ only if a normal viewer would get the lesson from the images alone. List what is confusing. "
@@ -23,7 +23,7 @@ parts = [{"text": (FIRST + "These are frames, in order, from a short silent anim
                    "on the floor, or next to food; something looking like it is being eaten that is not food; limbs pointing in impossible directions; "
                    "a hug that does not look like a hug; bodies overlapping; duplicated objects. List them in odd. "
                    "If anything odd involves a book/Quran or disrespect, the score must be 4 or less. "
-                   'Return JSON: {"story": "...", "score": 0, "per_frame": [0], "weakest": "...", "confusing": ["..."], "odd": ["..."], "fix": "one concrete change to the storyboard"}')}]
+                   'Return JSON: {"story": "...", "score": 0, "per_frame": [0], "weakest": "...", "distinct_pictures": 0, "confusing": ["..."], "odd": ["..."], "fix": "one concrete change to the storyboard"}')}]
 import cv2
 for k in keys:
     im = cv2.imread(k); im = cv2.resize(im, (im.shape[1] * 512 // im.shape[0], 512))
@@ -31,7 +31,8 @@ for k in keys:
 res = None
 import time
 for rnd in range(3):
-    for model in _gemini_models(key) + ["gemini-flash-latest", "gemini-flash-lite-latest"]:
+    ms = _gemini_models(key) + ["gemini-flash-lite-latest", "gemini-flash-latest"]
+    for model in [m for m in ms if "lite" in m] + [m for m in ms if "lite" not in m]:     # الفحص على Lite: حصة Flash الكامل للسيناريو
         try:
             body, _ = _post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                             {"contents": [{"role": "user", "parts": parts}], "generationConfig": {"temperature": .2, "responseMimeType": "application/json"}},

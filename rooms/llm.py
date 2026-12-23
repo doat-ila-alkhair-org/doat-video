@@ -57,11 +57,15 @@ def _gemini_models(key):
     return _GMODELS
 
 
-def _gemini_text(system, user):
+def _gemini_text(system, user, tier="any"):
+    """tier: best = نماذج Flash الكاملة فقط (لكتابة السيناريو)؛ lite = Flash-Lite أولًا (للاختيار والفحص، لنوفّر حصة الكامل)."""
     key = os.environ.get("GEMINI_API_KEY")
     if not key: raise RuntimeError("لا مفتاح Gemini")
-    seen = set()
-    for model in [os.environ.get("GEMINI_MODEL", ""), CFG["text"].get("gemini_model", ""), "gemini-flash-latest"] + _gemini_models(key):
+    seen = set(); order = [os.environ.get("GEMINI_MODEL", ""), CFG["text"].get("gemini_model", ""), "gemini-flash-latest"] + _gemini_models(key)
+    if tier == "best": order = [m for m in order if m and "lite" not in m]
+    if tier == "lite": order = [m for m in order if m and "lite" in m] + [m for m in order if m and "lite" not in m]
+    codes = []
+    for model in order:
         if not model or model in seen: continue
         seen.add(model)
         try:
@@ -76,7 +80,9 @@ def _gemini_text(system, user):
             if not text.strip(): raise RuntimeError(f"رد فارغ: {cand.get('finishReason')} {str(d.get('promptFeedback', ''))[:120]}")
             return text, f"gemini:{model}"
         except Exception as e:
+            codes.append(429 if "HTTP 429" in str(e) else 0)
             LOG.append(f"gemini {model}: {type(e).__name__} {str(e)[:300]}"); print("Gemini:", LOG[-1][:160], flush=True)
+    if codes and all(x == 429 for x in codes): raise RuntimeError("QUOTA_OUT: الحصة اليومية انتهت لهذه النماذج (تتجدد منتصف الليل بتوقيت المحيط الهادئ)")
     raise RuntimeError("Gemini لم يرد")
 
 
@@ -114,17 +120,23 @@ def probe():
     return rep
 
 
-def ask_json(system, user, tries=None):
-    """يعيد (dict، اسم المزوّد) أو (None، None). عند ضغط Gemini (503) نصبر عليه: جولات بانتظار متزايد."""
+def ask_json(system, user, tries=None, tier="any"):
+    """يعيد (dict، اسم المزوّد) أو (None، None). عند ضغط Gemini (503) نصبر عليه: جولات بانتظار متزايد.
+    tier="best": Gemini Flash الكامل وحده؛ إذا انتهت حصته اليوم يعيد (None، "QUOTA_OUT") والدرس يستنى الغد (لا كتابة أضعف)."""
     table = {"gemini": _gemini_text, "github": _github_text, "pollinations": _pollinations_text}
     for fn in [table[n] for n in CFG["text"]["order"] if n in table]:
+        if tier == "best" and fn is not _gemini_text: continue
         rounds = tries or (CFG["text"].get("geminiRounds", 4) if fn is _gemini_text else 2)
         for k in range(rounds):
             if k and fn is _gemini_text: time.sleep(CFG["text"].get("geminiWait", 60) * k)
             try:
-                text, who = fn(system, user)
+                text, who = fn(system, user, tier) if fn is _gemini_text else fn(system, user)
                 return _json_from(text), who
             except Exception as e:
+                if "QUOTA_OUT" in str(e):
+                    LOG.append(str(e)[:200])
+                    if tier == "best": return None, "QUOTA_OUT"
+                    break
                 LOG.append(f"{fn.__name__}#{k}: {type(e).__name__} {str(e)[:300]}")
                 print("المزوّد:", LOG[-1][:300], flush=True)
                 if "لا " in str(e)[:4]: break
