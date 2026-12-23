@@ -114,7 +114,9 @@ def validate(sb):
     kw = sb.get("keywords") or []
     if not 3 <= len(kw) <= 12: E.append("give 3 to 12 keywords")
     for w in kw:
-        if not all(any(sim(norm(p_), x) >= .85 for x in NW) for p_ in str(w).split() if norm(p_)): E.append(f"keyword '{w}' is not in the quote")
+        def _st(x): return re.sub(r"^(وال|بال|فال|كال|ال|و|ب|ف|ل)", "", x)
+        def _in(p_): q = _st(norm(p_)); return any(sim(norm(p_), x) >= .85 or (len(q) >= 3 and (q in _st(x) or _st(x) in q) and len(_st(x)) >= 3) for x in NW)
+        if not all(_in(p_) for p_ in str(w).split() if norm(p_)): E.append(f"keyword '{w}' is not in the quote (copy it as written)")
     if not str(sb.get("idea", "")).strip(): E.append("'idea' is empty")
     sig = signature({**sb, "beats": [b for b in beats if b.get("meaning") in MEANINGS]})
     for old in IDEAS[-6:]:

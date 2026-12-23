@@ -117,10 +117,17 @@ def _groq_text(system, user, model="openai/gpt-oss-120b"):
     now = time.time(); used = sum(n for t_, n in _GROQ_T if now - t_ < 60)
     est = (len(system) + len(user)) // 2 + 2500                     # تقدير تقريبي للرموز (العربية أثقل)
     if used + est > 7600 and _GROQ_T: time.sleep(max(1, 61 - (now - max(t_ for t_, _ in _GROQ_T))))
-    body, _ = _post("https://api.groq.com/openai/v1/chat/completions",
-                    {"model": model, "temperature": .7, "response_format": {"type": "json_object"},
-                     "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]},
-                    {"authorization": f"Bearer {key}"}, timeout=240)
+    if "qwen" in model and _GROQ_T: time.sleep(max(0, 66 - (time.time() - max(t_ for t_, _ in _GROQ_T))))   # qwen: 1000 رمز خروج في الدقيقة (من رد Groq نفسه)
+    msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    try:
+        body, _ = _post("https://api.groq.com/openai/v1/chat/completions",
+                        {"model": model, "temperature": .7, "response_format": {"type": "json_object"}, "messages": msgs},
+                        {"authorization": f"Bearer {key}"}, timeout=240)
+    except RuntimeError as e:
+        if "json_validate_failed" not in str(e): raise
+        _GROQ_T.append((time.time(), est)); time.sleep(8)            # وضع JSON رفض المخرج: نعاود بلا قيد ونقرأ JSON من النص
+        body, _ = _post("https://api.groq.com/openai/v1/chat/completions", {"model": model, "temperature": .5, "messages": msgs},
+                        {"authorization": f"Bearer {key}"}, timeout=240)
     d = json.loads(body); _GROQ_T.append((time.time(), int((d.get("usage") or {}).get("total_tokens") or est)))
     return d["choices"][0]["message"]["content"], f"groq:{model}"
 
