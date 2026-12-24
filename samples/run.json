@@ -1,20 +1,9 @@
 {
- "try": 40,
- "note": "(1) اختبار الإصلاحات على لقطات مقطع مجالس العلم (المقطع فقط من التشغيل 2، السيناريو يكتبه Gemini). (2) التجربة الكاملة الرابعة: تختار درسها ومقطعها وحدها. لا ترسل لأحد.",
- "jobs": [
-  {
-   "contentId": "excejpslHJ41-hblwjW0xw",
-   "itemId": "auto",
-   "mode": "motion",
-   "stage": "stills",
-   "seed": "samples/seed-gatherings"
-  },
-  {
-   "contentId": "auto",
-   "itemId": "auto",
-   "mode": "motion",
-   "stage": "full",
-   "wait_for_quota": "1"
-  }
- ]
+ "try": 41,
+ "note": "التجربة الكاملة (القبول): الدرس اللي اختارو النظام وحدو (القدوة) يكمل من state/resume. Gemini وحده، بلا تعديل يدوي. البوابتين: الحكم 7+ والمقارنة مع العينة 4. لا ترسل لأحد.",
+ "contentId": "auto",
+ "itemId": "auto",
+ "mode": "motion",
+ "stage": "full",
+ "wait_for_quota": "1"
 }
