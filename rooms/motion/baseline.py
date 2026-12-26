@@ -7,7 +7,8 @@ python3 rooms/motion/baseline.py methods               → يطبع المعان
 import base64, glob, json, os, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.dirname(HERE))
-BASE = os.path.join(ROOT, "state", "baseline"); NF = 8
+BASE = os.path.join(ROOT, os.environ.get("BASELINE_DIR") or os.path.join("state", "baseline")); NF = 8      # BASELINE_DIR: مقارنة إضافية مع فيديو آخر (للتجربة فقط)
+BC_FILE = os.environ.get("BC_FILE", "baseline_compare.json")
 
 
 def load():
@@ -48,11 +49,11 @@ def _img(p):
 
 def compare(work, out):
     b = load(); res = {"better": None}
-    if not b: res["reason"] = "no baseline yet"; json.dump(res, open(os.path.join(out, "baseline_compare.json"), "w")); print("لا مرجع: البوابة الثانية مفتوحة"); return res
+    if not b: res["reason"] = "no baseline yet"; json.dump(res, open(os.path.join(out, BC_FILE), "w")); print("لا مرجع: البوابة الثانية مفتوحة"); return res
     key = os.environ.get("GEMINI_API_KEY")
     video = os.path.join(out, "video.mp4")
     if not key or not os.path.exists(video):
-        res["reason"] = "no key or no video"; json.dump(res, open(os.path.join(out, "baseline_compare.json"), "w")); return res
+        res["reason"] = "no key or no video"; json.dump(res, open(os.path.join(out, BC_FILE), "w")); return res
     st = json.load(open(os.path.join(work, "story.json")))
     sc = json.load(open(os.path.join(work, "scenario.json"))) if os.path.exists(os.path.join(work, "scenario.json")) else {}
     nf, _ = frames_of(video, os.path.join(out, "bcmp"))
@@ -88,7 +89,7 @@ def compare(work, out):
     r1 = ask(bf, nf, la, lb)                    # المرجع أولًا
     r2 = ask(nf, bf, lb, la) if r1 else None    # ثم الجديد أولًا: نزيل ميل النموذج لمن يجي الأول
     if not r1 or not r2:
-        res.update({"reason": "Gemini did not answer both orders", "requests": n[0]}); json.dump(res, open(os.path.join(out, "baseline_compare.json"), "w")); print("المقارنة: ما كملتش"); return res
+        res.update({"reason": "Gemini did not answer both orders", "requests": n[0]}); json.dump(res, open(os.path.join(out, BC_FILE), "w")); print("المقارنة: ما كملتش"); return res
     def sc_(r_, side): return {k: float((r_.get(side) or {}).get(k, 0)) for k in K}
     A = {k: round((sc_(r1, "x")[k] + sc_(r2, "y")[k]) / 2, 2) for k in K}
     B = {k: round((sc_(r1, "y")[k] + sc_(r2, "x")[k]) / 2, 2) for k in K}
@@ -98,7 +99,7 @@ def compare(work, out):
     r = {"a": A, "b": B, "repeats_a": same, "verdict": "B better" if better else "B not better", "why": f"{r1.get('why', '')} | {r2.get('why', '')}",
          "orders": {"baseline_first": r1, "new_first": r2}}
     r.update({"total_a": ta, "total_b": tb, "better": better, "baseline": b.get("lesson"), "requests": n[0]})
-    json.dump(r, open(os.path.join(out, "baseline_compare.json"), "w"), ensure_ascii=False, indent=1)
+    json.dump(r, open(os.path.join(out, BC_FILE), "w"), ensure_ascii=False, indent=1)
     print("المقارنة مع آخر فيديو مقبول:", ta, "←", tb, "| أحسن منه:", better, "|", r.get("why", "")[:200])
     return r
 

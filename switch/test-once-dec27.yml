@@ -1,0 +1,159 @@
+# تجربة وحدة يوم 27 ديسمبر 2026 على 08:07 UTC (بعد تجدد حصة Gemini)، بكود فرع meaning: للمراجعة فقط، لا إصدار، لا موقع، لا Telegram، لا شيخ.
+# الجدولة ما تخدمش غير من main، علابيها الملف هنا. يتمحى من main بعد التجربة.
+# النتيجة مشفّرة بمفتاح المراجعة العام (samples/review-key.pub.pem) في فرع meaning-out، فلا يراها أحد قبل الموافقة.
+name: test-once-dec27
+on:
+  schedule:
+    - cron: '7 8 27 12 *'
+permissions:
+  contents: write
+  models: read
+concurrency:
+  group: meaning-sample
+  cancel-in-progress: true
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: meaning
+      - name: مهمة التجربة (ماشي run.json)
+        run: cp samples/test-dec27.json samples/run.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: .github/workflows/meaning-sample.yml
+      - name: الأدوات
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg libegl1 >/dev/null
+          pip install -q --disable-pip-version-check skia-python uharfbuzz numpy faster-whisper opencv-python-headless==4.10.0.84
+          pip install -q --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q --disable-pip-version-check diffusers transformers accelerate
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-models-v2
+      - name: DeepFilterNet (تنظيف خفيف)
+        continue-on-error: true
+        run: |
+          f="$RUNNER_TEMP/deep-filter"
+          curl -fsSL --retry 3 -o "$f" https://github.com/Rikorose/DeepFilterNet/releases/download/v0.5.6/deep-filter-0.5.6-x86_64-unknown-linux-musl
+          echo "70775e251eee44c0f2451a1e833326cf8bcbbe304d3e7cd12851e6fce72ef7da  $f" | sha256sum -c -
+          chmod +x "$f"; echo "DOAT_DEEP_FILTER=$f" >> "$GITHUB_ENV"
+      - name: المفاتيح الموجودة (أسماء فقط)
+        run: |
+          if [ -n "$GEMINI_API_KEY" ]; then echo "Gemini: موجود"; else echo "Gemini: غير موجود"; fi
+          if [ -n "$HF_TOKEN" ]; then echo "HF: موجود"; else echo "HF: غير موجود"; fi
+          if [ -n "$GROQ_API_KEY" ]; then echo "Groq: موجود"; else echo "Groq: غير موجود"; fi
+      - name: الغرف الست
+        id: make
+        continue-on-error: true
+        timeout-minutes: 345
+        run: |
+          export PYTHONUNBUFFERED=1
+          # run.json: مهمة واحدة، أو "jobs": عدة مهام في نفس التشغيل (كل واحدة في work_N و out_N)
+          N=$(python3 -c "import json;d=json.load(open('samples/run.json'));print(len(d.get('jobs',[d])))")
+          # not_before: التشغيل يبدا من الجلسة دروك ويستنى هنا حتى الساعة المطلوبة (مثلًا تجدد حصة Gemini)، حد 5 سا
+          NB=$(python3 -c "import json;print(json.load(open('samples/run.json')).get('not_before',''))")
+          if [ -n "$NB" ]; then
+            S=$(python3 -c "import datetime as d,sys;t=d.datetime.fromisoformat(sys.argv[1].replace('Z','+00:00'));n=d.datetime.now(d.timezone.utc);print(max(0,int((t-n).total_seconds())))" "$NB")
+            if [ "$S" -gt 18000 ]; then echo "not_before بعيد بزاف ($S ث): ما نبداوش" | tee -a out-log.txt; exit 0; fi
+            echo "نستنى حتى $NB ($S ث)" | tee -a out-log.txt; sleep "$S"
+          fi
+          for i in $(seq 0 $((N-1))); do
+            J=$(python3 -c "import json,sys;d=json.load(open('samples/run.json'));print(json.dumps(d.get('jobs',[d])[$i]))")
+            g(){ python3 -c "import json,sys;print(json.loads(sys.argv[1]).get(sys.argv[2],sys.argv[3]))" "$J" "$1" "$2"; }
+            CID=$(g contentId auto); IID=$(g itemId auto); MODE=$(g mode meaning); STAGE=$(g stage full); SEED=$(g seed "")
+            export DOAT_STYLE=$(g style ""); export STORY_KEEP=$(g keep ""); export STORY_FIX=$(g fix "")
+            W=work; O=out; [ "$N" -gt 1 ] && W=work_$i && O=out_$i
+            if [ -n "$SEED" ] && [ -d "$SEED" ]; then mkdir -p $W && cp "$SEED"/* $W/; fi
+            echo "=== مهمة $i: $MODE $STAGE $CID ==="
+            if [ "$MODE" = "motion" ]; then
+              ./make_motion.sh "$CID" "$IID" $W $O "$STAGE" 2>&1 | tee -a out-log.txt; RC=${PIPESTATUS[0]}
+              if [ "$RC" = "5" ] && [ "$(g wait_for_quota "")" = "1" ]; then
+                # الحصة اليومية للنموذج الجيد انتهت: نستنى تجددها (منتصف الليل بتوقيت المحيط الهادئ ≈ 08:00 UTC) ونعاود نفس الدرس
+                S=$(python3 -c "import datetime as d;n=d.datetime.utcnow();r=n.replace(hour=8,minute=5,second=0,microsecond=0);r=r if r>n else r+d.timedelta(days=1);print(int((r-n).total_seconds()))")
+                if [ "$S" -gt 19500 ]; then echo "التجدد بعيد على حدود التشغيل (6 سا): الدرس يبقى في الانتظار" | tee -a out-log.txt; echo "queued" > "$W/queued.flag"; continue; fi
+                echo "ننتظر تجدد الحصة: $S ث" | tee -a out-log.txt; sleep "$S"
+                ./make_motion.sh "$CID" "$IID" $W $O "$STAGE" 2>&1 | tee -a out-log.txt || true
+              fi
+            elif [ "$MODE" = "compare" ]; then ./make_compare.sh "$CID" "$IID" $W $O 2>&1 | tee -a out-log.txt || true
+            elif [ "$MODE" = "story" ]; then ./make_story.sh "$CID" "$IID" $W $O "$STAGE" 2>&1 | tee -a out-log.txt || true
+            else ./make_meaning.sh "$CID" "$IID" $W $O 2>&1 | tee -a out-log.txt || true; fi
+          done
+      - name: مقارنة إضافية مع الفيديو 6 (للتسجيل فقط، ما تقررش)
+        if: always()
+        continue-on-error: true
+        run: |
+          [ -f out/video.mp4 ] && BASELINE_DIR=state/compare_run6 BC_FILE=compare_run6.json python3 rooms/motion/baseline.py compare work out || echo "لا فيديو: لا مقارنة"
+      - name: حفظ سجل الأفكار في المستودع (حتى الفيديو التالي ما يعاودش نفس الفكرة)
+        if: always()
+        run: |
+          if ! git diff --quiet -- state/ideas.json 2>/dev/null || [ -n "$(git status --porcelain state/resume)" ]; then
+            git config --global user.name "github-actions[bot]"
+            git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            cp state/ideas.json /tmp/ideas.json; rm -rf /tmp/resume; cp -r state/resume /tmp/resume 2>/dev/null || mkdir -p /tmp/resume
+            for i in 1 2 3; do
+              git checkout -q -- state/ideas.json; git stash -q -u -- state/resume 2>/dev/null; git fetch -q origin meaning && git checkout -q -B save origin/meaning && cp /tmp/ideas.json state/ideas.json \
+                && rm -rf state/resume && cp -r /tmp/resume state/resume \
+                && git add -A state/ideas.json state/resume && git commit -q -m "سجل الأفكار والدروس المنتظرة [skip ci]" && git push -q origin save:meaning && break
+              sleep 5
+            done
+          fi
+      - name: تشفير النتيجة ووضعها في meaning-out
+        if: always()
+        run: |
+          mkdir -p pack
+          cp -r out pack/ 2>/dev/null || true
+          for d in work work_*; do [ -d "$d" ] || continue; t=pack/$d; [ "$d" = work ] && t=pack; mkdir -p $t
+            for f in lesson.json choice.json story.json scenes.json scenario.json voice.wav storyboard.json storyboard_failed.json metrics.json usage.jsonl idea.json discover.json times.txt queued.json; do cp "$d/$f" $t/ 2>/dev/null || true; done
+            cp $d/sb_*.json $d/usage_*.jsonl $t/ 2>/dev/null || true; done
+          for d in out_*; do [ -d "$d" ] && cp -r "$d" pack/; done
+          cp state/ideas.json pack/ 2>/dev/null || true
+          cp -r work/scenes pack/ 2>/dev/null || true
+          cp out-log.txt pack/ 2>/dev/null || true
+          tar czf pack.tgz pack
+          openssl rand -out k.bin 32
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in pack.tgz -out pack.enc -pass file:k.bin
+          openssl pkeyutl -encrypt -pubin -inkey samples/review-key.pub.pem -pkeyopt rsa_padding_mode:oaep -in k.bin -out k.enc
+          rm -f k.bin
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          d=$(mktemp -d); cp pack.enc k.enc "$d"/
+          python3 - "$d/status.txt" <<'PY2'
+          import json, os, sys
+          def j(p):
+              try: return json.load(open(p))
+              except Exception: return {}
+          ch, sc, rv = j("work/choice.json"), j("work/scenes.json"), j("out/review.json")
+          st = {"run": os.environ.get("GITHUB_RUN_ID"), "text": ch.get("provider"), "images": [m and m.get("provider") for m in sc.get("scenes", [])],
+                "review_ok": rv.get("ok"), "geminiKey": bool(os.environ.get("GEMINI_API_KEY")), "hfToken": bool(os.environ.get("HF_TOKEN")),
+                "providerLog": [l[:160] for l in (ch.get("log", []) + sc.get("log", []))][-12:]}
+          open(sys.argv[1], "w").write(json.dumps(st, ensure_ascii=False, indent=1))
+          PY2
+          cd "$d" && git init -q && git checkout -q -b meaning-out && git add . && git commit -q -m "عينة مشفرة (للمراجعة فقط) ${{ github.run_id }}"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git" meaning-out
+      - name: الحكم (يفشل التشغيل إذا ما خرجش فيديو مراجَع، أو بقي الدرس في الانتظار)
+        if: always()
+        run: |
+          python3 - <<'PY4'
+          import glob, json, os, sys
+          bad = []
+          for m in glob.glob("work*/metrics.json"):
+              d = json.load(open(m)); v = d.get("verdict", {})
+              if v.get("judge") is None: bad.append(f"{m}: لا مراجعة (الفاحص ما ردّش)")
+              elif not v.get("pass"): bad.append(f"{m}: ما نجحش ({v})")
+          for q in glob.glob("work*/queued.json") + glob.glob("work*/queued.flag"): bad.append(f"{q}: الدرس في الانتظار (الحصة)")
+          for f in glob.glob("work*/storyboard_failed.json"): bad.append(f"{f}: لا سيناريو يمر")
+          if not glob.glob("work*/metrics.json") and not bad: bad.append("ما خرجت حتى نتيجة")
+          print("\n".join(bad) or "نجح")
+          sys.exit(1 if bad else 0)
+          PY4
