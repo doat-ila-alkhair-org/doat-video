@@ -58,6 +58,13 @@ jobs:
           export PYTHONUNBUFFERED=1
           # run.json: مهمة واحدة، أو "jobs": عدة مهام في نفس التشغيل (كل واحدة في work_N و out_N)
           N=$(python3 -c "import json;d=json.load(open('samples/run.json'));print(len(d.get('jobs',[d])))")
+          # not_before: التشغيل يبدا من الجلسة دروك ويستنى هنا حتى الساعة المطلوبة (مثلًا تجدد حصة Gemini)، حد 5 سا
+          NB=$(python3 -c "import json;print(json.load(open('samples/run.json')).get('not_before',''))")
+          if [ -n "$NB" ]; then
+            S=$(python3 -c "import datetime as d,sys;t=d.datetime.fromisoformat(sys.argv[1].replace('Z','+00:00'));n=d.datetime.now(d.timezone.utc);print(max(0,int((t-n).total_seconds())))" "$NB")
+            if [ "$S" -gt 18000 ]; then echo "not_before بعيد بزاف ($S ث): ما نبداوش" | tee -a out-log.txt; exit 0; fi
+            echo "نستنى حتى $NB ($S ث)" | tee -a out-log.txt; sleep "$S"
+          fi
           for i in $(seq 0 $((N-1))); do
             J=$(python3 -c "import json,sys;d=json.load(open('samples/run.json'));print(json.dumps(d.get('jobs',[d])[$i]))")
             g(){ python3 -c "import json,sys;print(json.loads(sys.argv[1]).get(sys.argv[2],sys.argv[3]))" "$J" "$1" "$2"; }
