@@ -230,6 +230,11 @@ for k in range(TRIES):
     rep_mode = mechanical(errs) if errs is not None else False
     if rep_mode: repairs += 1
     res, who = ask_json(SYS, repair(prev, errs) if rep_mode else user(prev, errs), tier="best", provider=os.environ.get("SB_PROVIDER") or None); calls += 1
+    for _w in range(int(os.environ.get("OVERLOAD_WAITS", "3"))):      # Gemini مضغوط (503 برك): نصبر 15 دقيقة ونعاود في نفس التشغيل، بدل ما نأجل لغدوة
+        if who != "OVERLOADED": break
+        print("Gemini مضغوط: ننتظر 15 دقيقة ونعاود", flush=True); time.sleep(int(os.environ.get("OVERLOAD_SLEEP", "900")))
+        res, who = ask_json(SYS, repair(prev, errs) if rep_mode else user(prev, errs), tier="best", provider=os.environ.get("SB_PROVIDER") or None); calls += 1
+    if who == "OVERLOADED": who = "QUOTA_OUT"
     if who == "QUOTA_OUT":       # الحصة اليومية للنموذج الجيد انتهت: الدرس يستنى الغد، لا نكتب بنموذج أضعف
         json.dump({"queued": True, "reason": "best model daily quota used up; resets at midnight Pacific", "calls": calls}, open(os.path.join(work, "queued.json"), "w"))
         sys.exit(5)

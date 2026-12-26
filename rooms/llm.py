@@ -62,7 +62,7 @@ def _gemini_models(key):
     return _GMODELS
 
 
-REQ = {"n": 0, "cap": 0}
+REQ = {"n": 0, "cap": 0, "codes": []}
 def _gemini_text(system, user, tier="any"):
     """tier: best = نماذج Flash الكاملة فقط (لكتابة السيناريو)؛ lite = Flash-Lite أولًا (للاختيار والفحص، لنوفّر حصة الكامل)."""
     key = os.environ.get("GEMINI_API_KEY")
@@ -88,6 +88,7 @@ def _gemini_text(system, user, tier="any"):
             return text, f"gemini:{model}"
         except Exception as e:
             codes.append(429 if "HTTP 429" in str(e) else 503 if ("HTTP 503" in str(e) or "timed out" in str(e)) else 0)
+            REQ["codes"].append(codes[-1])
             if codes[-1] == 503: time.sleep(int(os.environ.get("WAIT_503", "40")))     # ضغط على Gemini: نصبر قبل النموذج اللي بعده (كل طلب ينقص من الحصة)
             LOG.append(f"gemini {model}: {type(e).__name__} {str(e)[:300]}"); print("Gemini:", LOG[-1][:160], flush=True)
     if codes and all(x == 429 for x in codes): raise RuntimeError("QUOTA_OUT: الحصة اليومية انتهت لهذه النماذج (تتجدد منتصف الليل بتوقيت المحيط الهادئ)")
@@ -166,14 +167,17 @@ def ask_json(system, user, tries=None, tier="any", provider=None):
     for fn in [table[n] for n in CFG["text"]["order"] if n in table]:
         if tier == "best" and fn is not _gemini_text: continue
         rounds = tries or (CFG["text"].get("geminiRounds", 4) if fn is _gemini_text else 2)
-        REQ["n"] = 0; REQ["cap"] = int(os.environ.get("LLM_MAX_REQ", "5"))      # سقف الطلبات لكل سؤال (المحاولات بعد الضغط تنقص من الحصة)
+        REQ["n"] = 0; REQ["codes"] = []; REQ["cap"] = int(os.environ.get("LLM_MAX_REQ", "5"))      # سقف الطلبات لكل سؤال (المحاولات بعد الضغط تنقص من الحصة)
         for k in range(rounds):
             if k and fn is _gemini_text: time.sleep(CFG["text"].get("geminiWait", 60) * k * 2)
             try:
                 text, who = fn(system, user, tier) if fn is _gemini_text else fn(system, user)
                 return _json_from(text), who
             except Exception as e:
-                if "REQ_CAP" in str(e): LOG.append(str(e)[:120]); return (None, "QUOTA_OUT") if tier == "best" else (None, None)
+                if "REQ_CAP" in str(e):
+                    LOG.append(str(e)[:120])
+                    if tier == "best" and REQ["codes"] and all(c == 503 for c in REQ["codes"]): return None, "OVERLOADED"     # ضغط على Gemini، ماشي نهاية الحصة
+                    return (None, "QUOTA_OUT") if tier == "best" else (None, None)
                 if "QUOTA_OUT" in str(e):
                     LOG.append(str(e)[:200])
                     if tier == "best": return None, "QUOTA_OUT"
