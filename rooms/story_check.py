@@ -12,6 +12,8 @@ key = os.environ.get("GEMINI_API_KEY")
 if not key or not keys: print("فحص القصة: غير متاح"); sys.exit(0)
 SBP = os.path.join(work, "storyboard.json"); EXP = []
 if os.path.exists(SBP) and len(keys) == len(json.load(open(SBP)).get("stills_expect", [])): EXP = json.load(open(SBP))["stills_expect"]
+_EP = os.path.join(out, "expect.json")                    # لقطات الفيديو الكامل: ما يجب أن تبيّنه كل لقطة (للبلوك)
+if os.path.exists(_EP) and len(json.load(open(_EP)).get("expect", [])) == len(keys): EXP = json.load(open(_EP))["expect"]
 FIRST = ("FIRST QUESTION, the most important: the picture must show what the words mean. For each frame below, here is the meaning it should show; "
          "rate each frame 0-2 (0 = a viewer could not tell this meaning from the picture, 2 = clear) in per_frame, and explain the weakest one. "
          + " ".join(f"Frame {i + 1}: {e}." for i, e in enumerate(EXP)) + " ") if EXP else ""

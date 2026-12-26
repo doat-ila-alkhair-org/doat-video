@@ -309,6 +309,7 @@ tb, k_ = [], -1
 for b in sb["beats"]: k_ = pos(b["at"], k_ + 1)[0]; b["word"] = k_; tb.append(WORDS[k_]["t"] / 1000.)   # مكان كل معنى يُحفظ للرسام
 pick = [round(len(tb) * f) for f in (0, .17, .34, .5, .67, .84)]
 sb["stills"] = [round(tb[min(i, len(tb) - 1)] + (1.2 if i else .1), 2) for i in pick]
+sb["stills_beats"] = [min(i, len(tb) - 1) for i in pick]          # كل لقطة ثابتة لأي معنى (للبلوك: معنى ما يبانش في الفحصين)
 for b in sb["beats"]: b["shows"] = MEANINGS[b["meaning"]][0] + (" — " + b["why"] if b.get("why") else "")   # ما يُرسم فعلًا
 sb["stills_expect"] = ["the words «" + " ".join(WORDS[w]["w"] for w in range(sb["beats"][min(i, len(tb) - 1)]["word"], min(len(WORDS), sb["beats"][min(i, len(tb) - 1)]["word"] + 8))) + "» shown as: " + MEANINGS[sb["beats"][min(i, len(tb) - 1)]["meaning"]][0] for i in pick]
 sb["clip"] = [round(max(0, tb[1] - .5), 2), round(min(tb[1] + 11.5, WORDS[-1]["e"] / 1000.), 2)] if len(tb) > 1 else [0, 12]

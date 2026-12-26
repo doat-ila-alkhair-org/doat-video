@@ -5,7 +5,7 @@
 # إذا ما نجح أي سيناريو: لا فيديو، ويُسجَّل الفشل. لا رجوع لأي أسلوب قديم.
 set -euo pipefail
 CID="$1"; IID="$2"; WORK="$3"; OUT="$4"; MODE="${5:-full}"
-mkdir -p "$WORK" "$OUT"; export USAGE_LOG="$PWD/$WORK/usage.jsonl"; : > "$USAGE_LOG"
+mkdir -p "$WORK" "$OUT"; export USAGE_LOG="$PWD/$WORK/usage.jsonl"; [ -n "${UNCLEAR_DONE:-}" ] || : > "$USAGE_LOG"     # إعادة البلوك: نحسبو كل النداءات
 T0=$(date +%s); lap(){ echo "$1 $(( $(date +%s) - T0 ))" >> "$WORK/times.txt"; }
 RESUME=$(ls -d state/resume/*/ 2>/dev/null | head -1 || true)
 if [ "$CID" = "auto" ] && [ -n "$RESUME" ]; then                 # درس بقي في الانتظار: نكمّلوه من آخر مرحلة تمّت (ما نعاودوش اللي خلص)
@@ -33,7 +33,7 @@ while :; do                                                      # حتى مقط
   done
   [ -n "$OKL" ] || { lap no_lesson; echo "لا درس صالح: لا فيديو"; exit 3; }
   SEEDED=""; [ -f "$WORK/storyboard.json" ] && SEEDED=1
-  export SB_FIX="" SB_PREV=""
+  export SB_FIX="${SB_FIX_INIT:-}" SB_PREV="${SB_PREV_INIT:-}"; unset SB_FIX_INIT SB_PREV_INIT
   for SBT in 1 2 3; do
     if [ ! -f "$WORK/storyboard.json" ]; then
       set +e; python3 rooms/motion/storyboard.py "$WORK" write; RC=$?; set -e
@@ -74,8 +74,17 @@ lap render
 if [ -n "$V" ]; then
   DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$V")
   mkdir -p "$OUT/vcheck"; for k in $(seq 0 13); do ffmpeg -v error -y -ss $(python3 -c "print(round(($DUR-.3)*($k+.5)/14,2))") -i "$V" -frames:v 1 "$OUT/vcheck/key_$(printf %02d $k).jpg"; done
+  python3 rooms/motion/unclear.py expect "$WORK" "$V" "$OUT/vcheck" || true
   python3 rooms/story_check.py "$WORK" "$OUT/vcheck" || true; lap check_video
-  if [ "$MODE_RUN" = "full" ] && python3 -c "import json,sys; d=json.load(open('$OUT/vcheck/silent_check.json')); sys.exit(0 if float(d.get('score') or 0) >= 7 else 1)" 2>/dev/null; then
+  BOTH=""; if [ "$MODE_RUN" = "full" ]; then python3 rooms/motion/unclear.py check "$WORK" "$OUT" || true
+    BOTH=$(python3 -c "import json;print(json.load(open('$OUT/unclear.json')).get('note',''))" 2>/dev/null || true); fi
+  if [ -n "$BOTH" ] && [ -z "${UNCLEAR_DONE:-}" ]; then      # معنى ما يبانش في الفحصين: إعادة كتابة وحدة في هذا التشغيل، وما يترفع والو
+    echo "البلوك: $BOTH"; rm -rf "$OUT/first_try"; mkdir -p "$OUT/first_try"; cp -r "$OUT/vcheck" "$OUT"/silent_check_stills.json "$OUT"/unclear.json "$OUT/first_try/" 2>/dev/null || true
+    cp "$WORK/storyboard.json" "$WORK/storyboard_unclear.json"; rm -f "$V" "$WORK/storyboard.json"; lap unclear_rewrite
+    exec env UNCLEAR_DONE=1 SB_FIX_INIT="$BOTH" SB_PREV_INIT="$(cat "$WORK/storyboard_unclear.json")" "$0" "$CID" "$IID" "$WORK" "$OUT" "$MODE"
+  fi
+  if [ -n "$BOTH" ]; then echo "البلوك مرة ثانية: الفيديو ما يمرّش"; fi
+  if [ "$MODE_RUN" = "full" ] && [ -z "$BOTH" ] && python3 -c "import json,sys; d=json.load(open('$OUT/vcheck/silent_check.json')); sys.exit(0 if float(d.get('score') or 0) >= 7 else 1)" 2>/dev/null; then
     python3 rooms/motion/baseline.py compare "$WORK" "$OUT" || true; lap compare_baseline      # البوابة الثانية: خير من آخر فيديو مقبول؟
   fi
 fi
@@ -102,6 +111,8 @@ bc = j(os.path.join(out, "baseline_compare.json"))
 gate2 = bc.get("better") is True or bc.get("reason") == "no baseline yet"          # قاعدة سامي: ما يتنشر غير إذا ماشي أضعف من آخر فيديو مقبول
 m["verdict"].update({"baseline": {k: bc.get(k) for k in ("total_a", "total_b", "a", "b", "repeats_a", "verdict", "why", "better", "reason", "baseline")}, "better_than_last": gate2})
 if m["verdict"]["pass"] and not gate2: m["verdict"]["pass"] = False; m["verdict"]["reason"] = "weaker than the last approved video, or the comparison could not run"
+uc = j(os.path.join(out, "unclear.json")); m["verdict"]["unclear_both"] = uc.get("both", []); m["verdict"]["unclear_rewrite"] = bool(os.environ.get("UNCLEAR_DONE"))
+if uc.get("both"): m["verdict"]["pass"] = False; m["verdict"]["reason"] = "a beat is unclear in both the stills check and the video check (after one rewrite)"
 json.dump(m, open(os.path.join(w, "metrics.json"), "w"), indent=1); print("الأرقام:", json.dumps(m, ensure_ascii=False))
 sb = json.load(open(os.path.join(w, "storyboard.json"))); ch = json.load(open(os.path.join(w, "choice.json")))
 rec = {"contentId": cid, "benefitId": ch.get("benefitId"), "benefit": ch.get("title", ""), "idea": sb.get("idea", ""), "cast": sb.get("cast"),

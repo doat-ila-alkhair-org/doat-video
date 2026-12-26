@@ -786,17 +786,18 @@ def tongue(c, O, cam, k, t, a=1.):
     hp = 680; pa = person(c, O, cam, wpose(po, 90, y, hp, -1), hp, CREAM, a, face=-1, heart=.4 + .6 * ans)
     hc = 460; pc_ = person(c, O, cam, wpose("sit", 330, y, hc, -1), hc, GOLD_L, a * .9, face=-1, z=40, heart=.2 + .8 * clean)
     if not (pg and pa and pc_): return
-    gs_ = pg["head"][2]; gx, gy = pg["head"][0] + 30 * gs_, pg["head"][1] - 10 * gs_
+    gs_ = pg["head"][2]; gx, gy = pg["head"][0] + .05 * hg * gs_, pg["head"][1] + .02 * hg * gs_      # من فمّ اللي يهدر
     for i in range(26):                                        # النقاط المظلمة: تطلع من الضيف وتتكاثر فوق المجلس، ثم تذوب في النور
         u = ((t * .3 + i / 26.) % 1.) * talk
         if u <= 0: continue
-        ang = -1.95 + 1.5 * ((i * .618) % 1.)                      # تتفرق كسحابة فوق المجلس، ماشي خيط
-        x = gx + math.cos(ang) * 360 * u * gs_ + 40 * math.sin(i * 2.3 + t) * gs_ * u + 120 * u * gs_; yy = gy + math.sin(ang) * 300 * u * gs_
+        ang = -1.95 + 1.5 * ((i * .618) % 1.)                      # تخرج من الفم وتتفرق كسحابة فوق المجلس، ماشي خيط
+        x = gx + math.cos(ang) * 360 * u * gs_ + 40 * math.sin(i * 2.3 + t) * gs_ * u + 160 * u * gs_; yy = gy + math.sin(ang) * 300 * u * gs_
         al = a * min(1., u * 5) * (1 - clean) * (1 - .4 * u)
         if al > .02:
             r = (9 + 9 * u) * gs_
-            c.drawCircle(x, yy, r * 1.9, glow(col(110, 90, 130), .25 * al, r))
-            c.drawCircle(x, yy, r, P(col(28, 22, 38), al))
+            c.drawCircle(x, yy, r * 2.1, glow(col(150, 60, 110), .45 * al, r * 1.1))       # توهج بنفسجي أحمر باهت: يبان على الأخضر في الهاتف
+            c.drawCircle(x, yy, r, P(col(30, 18, 34), al))
+            c.drawCircle(x, yy, r, P(col(205, 150, 205), .85 * al, Style=skia.Paint.kStroke_Style, StrokeWidth=max(1., 1.6 * gs_)))
     hx = pa["sh"][0] + (pa["hip"][0] - pa["sh"][0]) * .32; hy = pa["sh"][1] + (pa["hip"][1] - pa["sh"][1]) * .32; s = pa["hip"][2]
     if ans > 0:                                                # النور من قلب الأب يتسع ويغطي النقاط
         c.drawCircle(hx, hy, (60 + 420 * clean) * s, glow(GOLD_L, .32 * a * ans, (30 + 130 * clean) * s))
