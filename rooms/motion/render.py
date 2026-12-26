@@ -36,7 +36,7 @@ def glow(c, a, sigma):
 from common import norm, sim
 NW = [norm(w["w"]) for w in WORDS]
 def at_word(ph, start=0):
-    q = [norm(x) for x in str(ph).split() if norm(x)][:3]
+    q = [norm(x) for x in str(ph).split() if norm(x)][:5]
     best, k0 = 0, 0
     for k in range(start, len(NW)):
         s_ = sum(sim(a, b) for a, b in zip(q, NW[k:k + len(q)])) / max(1, len(q))
@@ -77,6 +77,7 @@ STARS = [(rnd.uniform(-4000, _XR), rnd.uniform(-4000, 4000), rnd.uniform(800, 60
 DUST = [(rnd.uniform(-1600, 1600), rnd.uniform(-1500, 1500), rnd.uniform(-900, 700), rnd.random()) for _ in range(90)]
 HP, HC = np.array([-210., -150., 0.]), np.array([170., 40., 0.])          # قلب الوالد وقلب الولد (في الصدر)
 SOLO = not (SB.get("cast") or {"b": "child"}).get("b")                          # درس عن شخص واحد وقلبه
+STN.QIYAM_HANDS, STN.SOLO = QIYAM_HANDS, SOLO                                  # المحطات تعرف وقفة القيام وهل كاين صغير
 if SOLO:
     HP = np.array([-40., -150., 0.]); HC = HP.copy()
     for b in BEATS:
@@ -113,7 +114,7 @@ def mode(t):
     return "outside", 0., b
 
 SHOT = {"appear": "medium", "connect": "wide", "distract": "close_parent", "thin": "wide", "dim": "close_child", "break_free": "medium",
-        "approach": "medium", "pulse": "medium", "guard": "medium", "hold": "wide"}
+        "approach": "medium", "pulse": "medium", "guard": "medium", "hold": "wide", "grow": "tree"}
 for _m in STATIONS: SHOT[_m] = "st:" + STATION_OF[_m]
 SHOTS = []                 # لقطة لكل معنى؛ معنى في البيت بعد محطة يرجّع الكاميرا للبيت (قبل: النهاية كانت تبقى عند المحطة وما تبانش)
 for _b in BEATS:
@@ -126,6 +127,7 @@ def framing(kind, t):
     if kind == "close_parent": return np.array([HP[0] - 60, HP[1] - 120, -640.])
     if kind == "close_child": return np.array([HC[0], HC[1] - 60, -560.])
     if kind == "wide": return np.array([-20., -40., -1150.])
+    if kind == "tree": return np.array([-40., -60., -1150.]) if SOLO else np.array([HC[0] - 60., -90., -1180.])    # الزوج والشجرة جنبهم في الصورة
     return np.array([-20., -50., -880.])
 def camera(t):
     md, k, b = mode(t)
@@ -145,6 +147,7 @@ def camera(t):
         kk = ss((t - p["t"]) / 2.6); cz += (-3000 - cz) * kk; cy += (40 - cy) * kk; cx += (HC[0] * .4 - cx) * kk
     if md in ("outside", "exit") and g and (not p or g["t"] > p["t"]):
         kk = ss((t - g["t"]) / 3.); cz = -620 - 360 * kk; cy = -10; cx = HC[0] - 120
+        if not SOLO and last_of(("grow",), t): cz = -1100 - 120 * kk; cy = -80; cx = HC[0] - 60       # الشجرة نابتة: نوسّعو باش الزوج والشجرة يبانو كاملين
     if md == "dive":
         tgt = HC; e = k ** 1.6
         cx += (tgt[0] - cx) * ss(k * 1.4); cy += (tgt[1] - cy) * ss(k * 1.4); cz += (tgt[2] - 14 - cz) * e
@@ -254,7 +257,7 @@ def _branches(x, y, ang, L, depth, out):
 _branches(0., 0., 0., 200., 6, TREE)
 _dep = lambda it: (7 - it[5]) if it[0] == "br" else 7
 TREE.sort(key=_dep)                     # الجذع أولًا ثم الأغصان ثم الأوراق: ينبت من الأرض للأعلى
-def tree(c, cam, base, grow, wither, t):
+def tree(c, cam, base, grow, wither, t, sc=1.):
     """شجرة من نور تنبت من بذرة: تكبر بالتدريج، أوراقها ذهبية، وتذبل إذا أُهملت."""
     if grow <= 0: return
     n = len(TREE)
@@ -263,16 +266,16 @@ def tree(c, cam, base, grow, wither, t):
         if k <= 0: continue
         if it[0] == "br":
             _, x1, y1, x2, y2, d = it
-            p1, p2 = proj(base + np.array([x1, y1, 0]), cam), proj(base + np.array([x1 + (x2 - x1) * k, y1 + (y2 - y1) * k, 0]), cam)
-            if p1 and p2: c.drawLine(p1[0], p1[1], p2[0], p2[1], P(GOLD_L if wither < .5 else col(120, 110, 90), .85 * (1 - .5 * wither), Style=skia.Paint.kStroke_Style, StrokeWidth=max(1.5, d * 3.4 * p1[2]), StrokeCap=skia.Paint.kRound_Cap))
+            p1, p2 = proj(base + sc * np.array([x1, y1, 0]), cam), proj(base + sc * np.array([x1 + (x2 - x1) * k, y1 + (y2 - y1) * k, 0]), cam)
+            if p1 and p2: c.drawLine(p1[0], p1[1], p2[0], p2[1], P(GOLD_L if wither < .5 else col(120, 110, 90), .85 * (1 - .5 * wither), Style=skia.Paint.kStroke_Style, StrokeWidth=max(1.5, d * 3.4 * sc * p1[2]), StrokeCap=skia.Paint.kRound_Cap))
         else:
             _, x, y = it; fall = wither * (200 + 80 * math.sin(i)) * cl(wither * 2 - (i % 5) / 5)
-            pr = proj(base + np.array([x, y + fall, 0]), cam)
-            if pr: c.drawCircle(pr[0], pr[1], 9 * pr[2] * k, glow(GOLD_L, .9 * (1 - wither * .7), 4 * pr[2])); c.drawCircle(pr[0], pr[1], 5 * pr[2] * k, P(GOLD, 1 - wither * .6))
+            pr = proj(base + sc * np.array([x, y + fall, 0]), cam)
+            if pr: c.drawCircle(pr[0], pr[1], 9 * sc * pr[2] * k, glow(GOLD_L, .9 * (1 - wither * .7), 4 * pr[2])); c.drawCircle(pr[0], pr[1], 5 * sc * pr[2] * k, P(GOLD, 1 - wither * .6))
     pb = proj(base, cam)
     if pb: c.drawCircle(pb[0], pb[1], 30 * pb[2], glow(GOLD_L, .6 * (1 - wither * .5), 14 * pb[2]))
     if QA is not None and grow > .3:
-        ps = [proj(base + np.array([x_, y_, 0]), cam) for x_, y_ in ((-190, -760), (190, -760), (0, 0))]
+        ps = [proj(base + sc * np.array([x_, y_, 0]), cam) for x_, y_ in ((-190, -760), (190, -760), (0, 0))]
         ps = [q for q in ps if q]
         if ps: QA.append(("tree", min(q[0] for q in ps), min(q[1] for q in ps), max(q[0] for q in ps), max(q[1] for q in ps)))
 
@@ -302,6 +305,12 @@ def outside(c, t, cam, S):
     if S["net"] > 0:          # الزوج نتاعنا يبقى مميّز وسط الأسر
         pc0 = proj(HC, cam)
         if pc0: c.drawCircle(pc0[0] - 100 * pc0[2], pc0[1] - 60 * pc0[2], 420 * pc0[2], glow(GOLD_L, .18 * S["net"], 160 * pc0[2]))
+    if S["grow"] > 0 or S["seed"] > 0:     # الشجرة جنب الولد ووراه شوية (تُرسم قبلهم، الزوج يبانو كاملين)
+        base = np.array([HP[0] + 300, HP[1] + FIG_P * .55, 420.]) if SOLO else np.array([HC[0] + 250, HC[1] + FIG_C * .6, 120.])
+        if S["seed"] > 0 and S["grow"] <= 0:
+            pb = proj(base, cam)
+            if pb: c.drawCircle(pb[0], pb[1], 14 * pb[2] * S["seed"], P(GOLD_L)); c.drawCircle(pb[0], pb[1], 40 * pb[2], glow(GOLD_L, .5 * S["seed"], 16 * pb[2]))
+        tree(c, cam, base, S["grow"], S["wither"], t, sc=1. if SOLO else .72)
     # الوالد يتجر على مراحل، ثم يتحرر ويقرب
     drag = S["drag"]; app = S["approach"]
     hp = HP + np.array([-150 * drag, 20 * drag, 160 * drag]) * (1 - app) + np.array([150 + 110 * S["kneel"], 110 + 150 * S["kneel"], 0]) * app   # ينزل على ركبتيه لمستوى ولده ويلصق فيه
@@ -352,12 +361,6 @@ def outside(c, t, cam, S):
             hP = FIG_P * pp[2]; fx_, fy_ = pp[0] + hP * .13, pp[1] - hP * .09
             c.drawCircle(fx_, fy_ - hP * .12, hP * .14, glow(COLD, .35 * S["distract"], hP * .06))
             phone_icon(c, fx_, fy_, hP * .028, hP * .048, S["distract"], 1.)
-    if S["grow"] > 0 or S["seed"] > 0:     # الشجرة بين الشخصين أو في الوسط
-        base = np.array([HP[0] + 300, HP[1] + FIG_P * .55, 420.]) if SOLO else np.array([(HP[0] + HC[0]) / 2 + 40, HC[1] + FIG_C * .6, 60.])
-        if S["seed"] > 0 and S["grow"] <= 0:
-            pb = proj(base, cam)
-            if pb: c.drawCircle(pb[0], pb[1], 14 * pb[2] * S["seed"], P(GOLD_L)); c.drawCircle(pb[0], pb[1], 40 * pb[2], glow(GOLD_L, .5 * S["seed"], 16 * pb[2]))
-        tree(c, cam, base, S["grow"], S["wither"], t)
     # التحديات: نقاط داكنة تدور، وحلقة نور تحمي الاثنين
     if pc and S["guard"] > 0:
         cxm = (pc[0] + (pp[0] if pp else pc[0])) / 2; cym = pc[1] - 40 * pc[2]
@@ -384,6 +387,7 @@ def outside(c, t, cam, S):
         if not po or not (-1400 < po[0] < W + 1400): continue
         STN.QA = QA if (QA is not None and 0 < po[0] < W) else None          # نفحص المحطة اللي الكاميرا واقفة عندها فقط
         lb = ms[-1]; k_ = cl((t - lb["t"]) / max(STN.MIN_DUR.get(nm, 2.5), min(5., lb["t1"] - lb["t"])))      # مشهد بحركة تكتمل (الفجر) يكمل في وقت جملته
+        STN.SUBJ = lb.get("subject")
         if nm == "door": STN.door(c, o, cam, k_, t, closing=lb["meaning"] == "door_close")
         else: STN.DRAW[nm](c, o, cam, k_, t)
     return pc

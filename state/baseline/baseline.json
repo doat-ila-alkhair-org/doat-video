@@ -35,5 +35,15 @@
   "state/baseline/frames/f6.jpg",
   "state/baseline/frames/f7.jpg"
  ],
- "since": "2026-12-23"
+ "since": "2026-12-23",
+ "distraction": "phones",
+ "main": [
+  "distract",
+  "connect",
+  "pulse",
+  "pull_out",
+  "phone_scene"
+ ],
+ "_main_note": "الصورة الرئيسية لآخر فيديو: الهواتف تجرّ الأب، الخيط بين الأب وولدو، الأسر المربوطة. ما تتعاودش غير إذا كلام الشيخ يسمّيها.",
+ "_main_en": "a parent pulled away by phones, a thread of light between parent and child, families linked heart to heart"
 }

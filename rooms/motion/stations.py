@@ -266,7 +266,7 @@ DRAW = {"path_split": path_split, "scale": scale, "door": door, "lamp": lamp, "w
 # الناس نفس ناس العينة 4: ثوب طويل بلا ملامح، رأس دائري، قلب جوهرة. الوقفات بمنظر جانبي، بوحدات من طول الشخص h،
 # الأصل عند القاعدة على الأرض (y للأعلى سالب)، والوجه لليمين (face=1).
 J = ("head", "neck", "sh", "el", "ha", "hip", "kn", "ft")
-MIN_DUR = {"dawn": 1.6, "doorway": 1.8, "door": 1.8, "lamp": 2.0, "chain_break": 2.0}      # أقصر وقت يكمل فيه المشهد حركته (الصلاة تبقى بطيئة)
+MIN_DUR = {"tell": 2.2, "dawn": 1.6, "doorway": 1.8, "door": 1.8, "lamp": 2.0, "chain_break": 2.0}      # أقصر وقت يكمل فيه المشهد حركته (الصلاة تبقى بطيئة)
 POSES = {
     # قيام: اليدان مضمومتان على الصدر
     "qiyam": {"head": (.01, -.905), "neck": (0, -.825), "sh": (0, -.785), "el": (.07, -.665), "ha": (.1, -.7), "hip": (0, -.48), "kn": (.01, -.25), "ft": (0, 0)},
@@ -478,8 +478,23 @@ def mat(c, O, cam, x0, x1, y, a, z0=-75, z1=75):
             if e0 and e1: c.drawLine(e0[0], e0[1], e1[0], e1[1], _gs(GOLD_L, .45 * a, 1. * s, 0))
 
 
+SUBJ = None          # من يقوم بالمعنى (a الكبير، b الصغير)، يضعه الرسام قبل كل محطة
+
+
 def pray(c, O, cam, k, t, a=1.):
-    """شخص يصلي على سجادة (منظر جانبي): قيام واليدان على الصدر، ركوع بظهر مستوٍ، اعتدال، سجود على الأعضاء السبعة، جلوس."""
+    """صلاة على سجادة (منظر جانبي): قيام واليدان على الصدر، ركوع بظهر مستوٍ، اعتدال، سجود على الأعضاء السبعة، جلوس.
+    subject b: الصغير يصلي وحدو. subject a مع صغير في الأشخاص: الصغير يصلي جنبه ويقلّده (ما يختفيش)."""
+    solo_cast = globals().get("SOLO", True)
+    if SUBJ == "b" and not solo_cast:          # الولد وحدو: صار يدير من روحو
+        h = 620; x = -180; y = 430
+        _pool(c, O, cam, 0, y, a, 440)
+        _beam(c, O, cam, (40, -470), (40, y), 120, 300, a * .9)
+        mat(c, O, cam, x - 110, x + 430, y, a)
+        _motes(c, O, cam, t, a, 22)
+        person(c, O, cam, wpose(seq_pose(prayer_seq(), min(1., k / .92)), x, y, h), h, GOLD_L, a)
+        _box("obj", [_p(O, -300, -200, cam), _p(O, 260, 440, cam)]); return
+    if not solo_cast:          # الكبير يصلي والصغير جنبه يقلّده
+        return imitate(c, O, cam, k, t, a, lag=.05)
     h = 760; x = -210; y = 430
     _pool(c, O, cam, 0, y, a, 460)
     _beam(c, O, cam, (40, -470), (40, y), 120, 300, a * .8)
@@ -489,7 +504,26 @@ def pray(c, O, cam, k, t, a=1.):
     _box("obj", [_p(O, -340, -230, cam), _p(O, 320, 440, cam)])
 
 
-def imitate(c, O, cam, k, t, a=1.):
+def tell(c, O, cam, k, t, a=1.):
+    """الكبير يهدر للصغير: أقواس كلام تخرج منه وتطفى قبل ما توصل، والصغير يبقى كيما هو، قلبه خافت (الكلام بلا عمل)."""
+    y = 440; ha, hc = 680, 470
+    _pool(c, O, cam, 0, y, a, 420)
+    g = .5 + .5 * math.sin(t * 5.)                         # يده تتحرك وهو يهدر
+    po = dict(POSES["stand"]); po["el"] = (.1, -.66 + .02 * g); po["ha"] = (.22, -.7 + .08 * g)
+    pa = person(c, O, cam, wpose(po, -230, y, ha, 1), ha, CREAM, a, face=1)
+    pc_ = person(c, O, cam, wpose("stand", 200, y, hc, -1), hc, GOLD_L, a * .85, face=-1, heart=.15)
+    if not pa or not pc_: return
+    s = pa["hip"][2]; hx, hy = pa["head"][0] + 50 * s, pa["head"][1]
+    tx = pc_["head"][0]
+    for i in range(5):                                     # أقواس الكلام: تخرج وتخفّ وتطيح قبل الصغير
+        u = ((t * .55 + i / 5.) % 1.); x = hx + (tx - hx) * .8 * u; r = (30 + 90 * u) * s
+        arc = skia.Path(); arc.addArc(skia.Rect(x - r * .5, hy - r + 40 * s * u * u, x + r * .5, hy + r + 40 * s * u * u), -50, 100)
+        c.drawPath(arc, _gs(CREAM, a * .8 * (1 - u) ** 1.5, 2.2 * s, 0)); c.drawPath(arc, _gs(CREAM, a * .25 * (1 - u), 8 * s, 6 * s))
+    _motes(c, O, cam, t, a * .5, 10)
+    _box("obj", [_p(O, -380, -260, cam), _p(O, 330, y, cam)])
+
+
+def imitate(c, O, cam, k, t, a=1., lag=.08):
     """القدوة: الكبير يصلي قدّام، والصغير جنبه ووراه شوية يتبعه دايمًا بعد لحظة، وفي الأخير الزوج في نفس الوقفة."""
     y = 430; xa, ha = -20, 700; xc, hc, zc = -390, 440, 170
     _pool(c, O, cam, -60, y, a, 480)
@@ -497,7 +531,7 @@ def imitate(c, O, cam, k, t, a=1.):
     mat(c, O, cam, xc - 80, xc + 300, y, a * .85, zc - 55, zc + 55)
     mat(c, O, cam, xa - 110, xa + 470, y, a)
     _motes(c, O, cam, t, a, 18)
-    ua = min(1., k / .86); uc = min(1., max(0., (k - .08) / .86))          # الصغير يبدأ بعد الكبير ويوصل لنفس الوقفة
+    ua = min(1., k / .86); uc = min(1., max(0., (k - lag) / .86))          # الصغير يبدأ بعد الكبير ويوصل لنفس الوقفة
     person(c, O, cam, wpose(seq_pose(prayer_seq(), uc), xc, y, hc), hc, GOLD_L, a, z=zc)
     person(c, O, cam, wpose(seq_pose(prayer_seq(), ua), xa, y, ha), ha, CREAM, a)
     _box("obj", [_p(O, -470, -180, cam, zc), _p(O, 320, 440, cam)])
@@ -738,5 +772,5 @@ def clock(c, O, cam, k, t, a=1.):
     _box("obj", [(ce[0] - R, ce[1] - R), (ce[0] + R, ce[1] + R)])
 
 
-DRAW.update({"meal": meal, "circle": circle, "read": read, "dua": dua, "pray": pray, "phone_scene": phone_scene,
+DRAW.update({"tell": tell, "meal": meal, "circle": circle, "read": read, "dua": dua, "pray": pray, "phone_scene": phone_scene,
              "clock": clock, "dawn": dawn, "doorway": doorway, "imitate": imitate})

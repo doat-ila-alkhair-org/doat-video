@@ -55,14 +55,21 @@ quote = " ".join(w["w"] for w in WORDS)
 TARGET = {k for k, v in MEANINGS.items() if v[1]}
 INSIDE_OK = {"pulse", "feed_shell", "ignite", "dim", "dive"}         # ما يُرى وهي داخل القلب
 EXIT = {"pull_out", "guard", "hold"} | set(STATIONS)
-ENDS = {"hold", "guard", "ignite", "grow", "imitate", "circle", "doorway", "dua", "lamp"}      # نهاية دافئة
+ENDS = {"hold", "guard", "ignite", "grow", "imitate", "circle", "doorway", "dua", "lamp", "pray"}      # نهاية دافئة
 SYMB = {"path_split", "scale", "door_open", "door_close", "lamp", "wall", "rain", "chain_break", "mirror", "crowd_spread"}
+# كلمات تنادي الصورة الرئيسية لآخر فيديو: بلا هذي الكلمات ما نعاودوش صورته
+MAIN_TRIG = {
+    "screens": re.compile(r"(هاتف|تلفون|تيليفون|بورطابل|شاش|انترنت|فيسبوك|تيك|يوتيوب|العاب|ملهي|مشغل|انشغ|تلفاز|تلفزيون)"),
+    "thread": re.compile(r"(صله|رحم|رابط|علاق|ارتباط|يتصل|وصل|حبل)"),
+    "society": re.compile(r"(مجتمع|امه|اسر|عائل|الناس|بيوت|كثير من)"),
+}
+MAIN_OF = {"distract": "screens", "phone_scene": "screens", "connect": "thread", "pulse": "thread", "pull_out": "society"}
 TIMEW = re.compile(r"(وقت|ساع|يوم|ايام|ليل|نهار|عمر|زمن|دقيق|سنه|سنين|شهر|صبح|فجر|غدوه|امس|بكري|متاخر|اعمار|الدهر)")
 
 
 def pos(ph, start=0):
     """مكان العبارة في المقطع، بعد مكان المعنى السابق (العبارات قد تتكرر في كلام الشيخ)."""
-    q = [norm(x) for x in str(ph).split() if norm(x)][:3]
+    q = [norm(x) for x in str(ph).split() if norm(x)][:5]          # حتى 5 كلمات: الشيخ يعاود «يشوف الأب تاعه» ثلاث مرات
     if not q: return None, 0
     best, k0 = 0, 0
     for k in range(start, len(NW)):
@@ -95,6 +102,9 @@ def validate(sb):
         k, sc = pos(b.get("at", ""), last + 1)
         if k is None or sc < .72: E.append(f"beat {i}: 'at' must copy 2-3 words exactly from the quote ('{b.get('at')}' not found)"); continue
         if k <= last: E.append(f"beat {i}: 'at' must come after the previous beat in the quote")
+        qn = [norm(x) for x in str(b.get("at", "")).split() if norm(x)][:5]
+        twins = [j for j in range(last + 1, len(NW)) if j != k and sum(sim(a_, b_) for a_, b_ in zip(qn, NW[j:j + len(qn)])) / max(1, len(qn)) >= sc - 1e-9]
+        if twins: E.append(f"beat {i}: 'at' ('{b.get('at')}') appears more than once from here: copy 4-5 words so it points to one place")
         if i == 0 and k > 2: E.append("beat 0 must start at the first word of the quote")
         if k - max(last, 0) > 14 and i > 0: E.append(f"beat {i}: more than 14 words without a new beat before '{b.get('at')}' (add a beat in between)")
         if inside and m not in INSIDE_OK | EXIT: E.append(f"beat {i}: '{m}' is not visible while the camera is inside the heart; come out first (pull_out, guard or hold)")
@@ -146,6 +156,15 @@ def validate(sb):
         jac = len(a & c) / max(1, len(a | c))
         if old.get("cast") == sig["cast"] and old.get("distraction", "phones") == sig["distraction"] and jac >= .6:
             E.append(f"too close to a recent video ({old.get('idea', '')[:90]}...): choose a different central image (other cast, other pull, other meanings)")
+    if BASELINE and beats:          # الصورة الرئيسية لآخر فيديو ما تتعاودش إلا إذا الكلام يناديها
+        mains = set(BASELINE.get("main", []))
+        for i, b in enumerate(beats):
+            m = b.get("meaning")
+            if m not in mains or m not in MAIN_OF: continue
+            if m == "distract" and sb.get("distraction", "phones") != BASELINE.get("distraction", "phones"): continue
+            k0 = pos(b.get("at", ""), 0)[0] or 0; k1 = pos(beats[i + 1].get("at", ""), k0 + 1)[0] if i + 1 < len(beats) else len(NW)
+            if not any(MAIN_TRIG[MAIN_OF[m]].search(w) for w in NW[max(0, k0 - 4):(k1 or len(NW)) + 2]):
+                E.append(f"beat {i}: '{m}' is the main image of the last published video and the words here don't call for it: pick another picture from these words")
     if BASELINE and beats:          # التنويع مع آخر فيديو منشور
         mine = {b.get("meaning") for b in beats}; theirs = set(BASELINE.get("meanings", []))
         if beats[0].get("meaning") == BASELINE.get("opening"): E.append(f"the opening meaning '{BASELINE.get('opening')}' repeats the last published video: open with another meaning")
@@ -158,6 +177,8 @@ recent = "\n".join(f"- {i.get('idea')} [cast {i.get('cast')}, pull: {i.get('dist
 _BP = os.path.join(ROOT, "state", "baseline", "baseline.json")
 BASELINE = json.load(open(_BP)) if os.path.exists(_BP) and not os.environ.get("SB_IGNORE_IDEAS") else {}
 if BASELINE:            # قاعدة سامي: كل فيديو خير من اللي قبلو، وبطريقة جديدة حتى المتابعين ما يملوش
+    recent += ("\n- The last published video's main image: " + BASELINE.get("_main_en", "a parent pulled away by phones, a thread of light between parent and child, families linked heart to heart") +
+               ". Do not reuse it unless the sheikh's words here name it.")
     recent += (f"\n- The last published video opened with '{BASELINE.get('opening')}' and used: {', '.join(sorted(set(BASELINE.get('meanings', []))))}. "
                "Open with a different meaning, and make at least half of your meanings ones it did not use.")
 prophet = bool(PROPHET.search(norm_text(quote)))
@@ -175,10 +196,10 @@ Other rules:
 - The stations ({", ".join(STATIONS)}) are each a DIFFERENT PLACE in space; the camera travels there and back. Use them to give each part of the lesson its own picture. The video must show at least 3 clearly different pictures (different place, scale or subject).
 - When the sheikh FORBIDS something (لا يجوز، لا يحل، حرام، نهى...), show it being PREVENTED (guard, wall, break_free, chain_break, door_close on the wrong), never happening.
 - 'dive' goes into the heart of b (or of a when alone). While inside, only {", ".join(sorted(INSIDE_OK))} are visible; leave with pull_out, guard or hold.
-- Each beat starts at a phrase: "at" = its first 2-3 words copied exactly from the quote, in order. The first beat starts at the first word. A new beat every 5 to 10 words. Never more than 14 words without one; count the words.
+- Each beat starts at a phrase: "at" = its first 2-3 words copied exactly from the quote, in order (4-5 words when those 2-3 words repeat in the quote). The first beat starts at the first word. A new beat every 5 to 10 words. Never more than 14 words without one; count the words.
 - ONE small story carried by the SAME two people (cast a and b) from start to end, like a short film: a beginning (who they are, what is wrong or missing), a change (the turning point), and an ending (what changed in them). Not separate scenes with different people. Give in "arc" the beat indexes {{"start": i, "change": j, "end": k}}; most beats have subject a or b. Give in "contrast" the indexes of the 2 beats that carry the main contrast (before / after).
-- Tell it mostly with the everyday scenes (meal, circle, read, dua, pray, phone_scene, dawn, doorway, imitate) and the home scenes of the two people (appear, connect, distract, thin, dim, break_free, approach, dive, ignite, grow, hold). At most 2 symbolic scenes (path_split, scale, door_open, door_close, lamp, wall, rain, chain_break, mirror, crowd_spread). 'clock' only where the words speak of time.
-- End on the warmest moment of the two people, started a few words before the end so it stays on screen: hold, guard, ignite, grow, imitate, circle, doorway, dua or lamp.
+- Tell it mostly with the everyday scenes (meal, circle, read, dua, pray, phone_scene, dawn, doorway, imitate, tell) and the home scenes of the two people (appear, connect, distract, thin, dim, break_free, approach, dive, ignite, grow, hold). At most 2 symbolic scenes (path_split, scale, door_open, door_close, lamp, wall, rain, chain_break, mirror, crowd_spread). 'clock' only where the words speak of time.
+- End on the warmest moment of the two people, started a few words before the end so it stays on screen: hold, guard, ignite, grow, imitate, circle, doorway, dua, lamp, or pray with subject b (the child now does it alone).
 - Never depict the Prophet (peace be upon him), a Companion, a prophet or an angel. The figures are ordinary people of today. Nobody speaks.
 - keywords: 3 to 12 words from the quote that glow in the captions (the key words of the meaning).
 - Choose the central image from THIS lesson's words. Do not reuse the central image of a recent video:
@@ -191,7 +212,7 @@ Return JSON only."""
 
 GLOSS = (', "gloss": [{"phrase": "a phrase of the quote, copied", "msa": "the same phrase in Modern Standard Arabic", "meaning_en": "its meaning in English"}]'
          ' (cover the whole quote, phrase by phrase; this shows how well you understood the Algerian dialect)') if os.environ.get("SB_GLOSS") else ""
-MECH = re.compile(r"keyword '|use 8 to 18 beats|same meaning as the beat before|is used \d+ times|'at' must|leave the end of the quote empty|more than 14 words without|subject must be|give 3 to 12 keywords|'why' is empty|repeats the last published video|repeat the last published video|starts too late to be seen|use at most 2 symbolic|'clock' only where|give 'arc'|arc's start|at least 60% of beats")
+MECH = re.compile(r"keyword '|appears more than once from here|main image of the last published|use 8 to 18 beats|same meaning as the beat before|is used \d+ times|'at' must|leave the end of the quote empty|more than 14 words without|subject must be|give 3 to 12 keywords|'why' is empty|repeats the last published video|repeat the last published video|starts too late to be seen|use at most 2 symbolic|'clock' only where|give 'arc'|arc's start|at least 60% of beats")
 def mechanical(errs): return bool(errs) and len(errs) <= 2 and all(MECH.search(e) for e in errs)
 
 
@@ -213,7 +234,7 @@ What the viewer should do or change today: {CH.get("action_today", "")}
 {("Your previous storyboard was rejected for these reasons. Fix them and keep what was right:" + chr(10) + chr(10).join("- " + e for e in errs) + chr(10) + "Previous: " + prev) if errs else ""}
 JSON format:
 {{"idea": "the central visual image in one English sentence", "idea_ar": "نفس الفكرة بجملة عربية", "silent_expect": "what a silent viewer should understand, one English sentence",
- "cast": {{"a": "adult", "b": "child"}}, "distraction": "phones",
+ "cast": {{"a": "<role>", "b": "<role or null>"}}, "distraction": "<one of {", ".join(DISTRACTIONS)}>",
  "beats": [{{"at": "first words of phrase", "meaning": "appear", "subject": "a", "target": "", "why": "why this plain picture fits these words"}}],
  "keywords": ["..."], "contrast": [2, 7], "arc": {{"start": 0, "change": 5, "end": 10}}{GLOSS}}}"""
 

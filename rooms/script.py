@@ -26,6 +26,67 @@ def find_span(aligned, quote):
     return at, at + len(Q) - 1
 
 
+
+# ── التلعثم والكلام الجانبي: نحذف الكلمة من الصوت والكتابة معًا، بلا تبديل ولا ترتيب لكلام الشيخ ──
+PUNCT = "،,.:؛؟!?…"
+ASIDE = {"سامحني", "سامحوني", "سمحلي", "اسمحلي", "سمحولي", "سامحنا"}
+ADDR = {"استاذ", "استاذي", "يا", "اخي", "خويا", "شيخ", "شيخنا"}
+PARTICLE = {"ما", "مما", "في", "من", "على", "عن", "الى", "مع", "بلي", "باش", "اللي", "لي", "كي", "اذا", "بش"}     # ما يكملوش جملة: قبل وقفة = تلعثم
+KEEP = {"لا", "نعم", "ها", "هاه", "ايه", "اه", "بلى", "يا", "اي", "هو", "هي", "هم", "انا", "انت", "نحن", "الله"}
+def _cl(w): return re.sub(r"[ـ\u064b-\u0652]", "", norm(w).strip(PUNCT))
+def _bare(w): c_ = _cl(w); return c_[1:] if len(c_) > 3 and c_[0] in "وف" else c_
+def stumbles(words):
+    """أرقام الكلمات اللي هي تلعثم: كلمة مقطوعة (ـ)، اعتذار جانبي («سامحني أستاذ»)، بداية تتعاود («المقا، … المقال»، «ومثل، … مثل»)،
+    تكرار مباشر («ما ما»)، وقطعة قصيرة عند وقفة («ما،»، «يتا،»)."""
+    n = len(words); drop = set()
+    for i, w in enumerate(words):
+        raw = w["w"].strip(PUNCT); c_ = _cl(w["w"])
+        if raw.endswith("ـ") or not c_:
+            drop.add(i)
+            if i > 0 and len(_cl(words[i - 1]["w"])) <= 3 and i + 1 < n and _cl(words[i - 1]["w"])[:1] == _cl(words[i + 1]["w"])[:1]: drop.add(i - 1)   # «ولا تـ، وما…»
+            continue
+        if c_ in ASIDE:
+            drop.add(i); j = i + 1
+            while j < n and _cl(words[j]["w"]) in ADDR: drop.add(j); j += 1
+            continue
+        if w["w"].rstrip().endswith(("،", ",")):
+            b_ = _bare(w["w"])
+            if c_ in PARTICLE or (len(c_) <= 3 and c_[:2] in ("يت", "تت", "نت")): drop.add(i); continue      # حرف عند وقفة («ما،» «في،») أو بداية فعل مقطوعة («يتا،»)
+            if len(b_) >= 2 and any(_bare(words[j]["w"]) != b_ and _bare(words[j]["w"]).startswith(b_) for j in range(i + 1, min(n, i + 8))): drop.add(i); continue
+            if any(_bare(words[j]["w"]) == b_ and _cl(words[j]["w"]) != c_ for j in range(i + 1, min(n, i + 5))): drop.add(i); continue
+    kept = [i for i in range(n) if i not in drop]
+    for a_, b_ in zip(kept, kept[1:]):
+        if _cl(words[a_]["w"]) == _cl(words[b_]["w"]): drop.add(a_)
+    return sorted(drop)
+
+
+def cut_words(x, words, drop):
+    """يقص كل مجموعة كلمات متتالية من الصوت في أهدأ نقطة قبلها وبعدها، ويزيح توقيت ما بعدها."""
+    runs, cur = [], []
+    for i in drop:
+        if cur and i != cur[-1] + 1: runs.append(cur); cur = []
+        cur.append(i)
+    if cur: runs.append(cur)
+    fr = int(.01 * SR)
+    def quiet(a, b):
+        a, b = int(max(0, a) * SR / 1000), int(min(len(x) / SR * 1000, b) * SR / 1000)
+        if b - a <= fr: return (a + b) / 2 / SR * 1000
+        r = [float(np.mean(x[j:j + fr] ** 2)) for j in range(a, b - fr, fr)]
+        return (a + int(np.argmin(r)) * fr + fr / 2) / SR * 1000
+    for run in reversed(runs):
+        i0, i1 = run[0], run[-1]
+        c0 = quiet(words[i0 - 1]["e"], words[i0]["t"]) if i0 > 0 else 0.
+        c1 = quiet(words[i1]["e"], words[i1 + 1]["t"]) if i1 + 1 < len(words) else len(x) / SR * 1000
+        if c1 <= c0: continue
+        a, b = int(c0 * SR / 1000), int(c1 * SR / 1000); f = min(int(.012 * SR), a, len(x) - b)
+        head, tail = x[:a].copy(), x[b:].copy()
+        if f > 0: head[-f:] *= np.linspace(1, 0, f); tail[:f] *= np.linspace(0, 1, f)
+        x = np.concatenate([head, tail])
+        for w_ in words[i1 + 1:]: w_["t"] -= c1 - c0; w_["e"] -= c1 - c0
+        del words[i0:i1 + 1]
+    return x, words
+
+
 out = []
 for n, c in enumerate(CH["sentences"]):
     ids = c["segIds"]; s0, s1 = segs[ids[0]]["s"], segs[ids[-1]]["e"]
@@ -76,6 +137,11 @@ for n, c in enumerate(CH["sentences"]):
         print(f"  قصّرنا صمتًا {round((g1 - g0) / 1000, 1)} ث")
     if talk_gap:
         print(f"  كلام ماشي في التفريغ بين {round(talk_gap[0] / 1000, 1)} و {round(talk_gap[1] / 1000, 1)} ث: المقطع يُرمى"); continue
+    dr = stumbles(words)
+    if len(dr) > .25 * len(words): print(f"  تلعثم كثير ({len(dr)}/{len(words)} كلمة): المقطع يُرمى"); continue
+    if dr:
+        print("  حذفنا تلعثمًا وكلامًا جانبيًا:", " ".join(words[i]["w"] for i in dr))
+        x, words = cut_words(x, words, dr)
     out.append({**{k: c[k] for k in ("role", "meaning", "metaphor", "prompt", "motion", "sfx")}, "shots": c.get("shots", []),
                 "audio": x, "words": words, "match": round(heard / max(1, len(span)), 3),
                 "absMs": [s0, s1], "noPeople": bool(PROPHET.search(" ".join(norm(y["w"]) for y in span)))})

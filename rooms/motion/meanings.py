@@ -35,14 +35,15 @@ MEANINGS = {
     "circle":      ("people sit in a circle on the floor; a soft light in the middle grows and reaches them (a study circle, gathering for knowledge or remembrance, family sitting together)", False),
     "read":        ("a person sits reading an open book with blank pages; light rises from the book to the heart (learning, reading, knowledge)", False),
     "dua":         ("a person stands and raises both hands in supplication; light comes down from above to the heart (dua, asking Allah)", False),
-    "pray":        ("a person prays on a prayer mat, moving through standing, bowing, prostrating and sitting (salah, worship)", False),
+    "pray":        ("a person prays on a prayer mat, moving through standing, bowing, prostrating and sitting (salah, worship); with subject b the child prays alone, with subject a and a child in the cast the child prays beside and copies", False),
     "phone_scene": ("a person sits with head bent over a glowing phone while notifications pile up (screens, distraction, wasted time)", False),
     "clock":       ("a big clock whose hands spin fast while a small person waits below (time passing, the years going, a deadline)", False),
     "dawn":        ("a bedroom before dawn: the window slowly brightens and a person gets up from bed and stands (waking for fajr, a new start, rising early)", False),
     "doorway":     ("a family house: the door opens, warm light comes out, and a person walks home (home, family, returning)", False),
     "imitate":     ("an adult and a child pray side by side on prayer mats; the child copies each movement a moment later (children imitate parents, setting an example)", False),
+    "tell":        ("an adult talks to a child: arcs of words go out from the adult and fade before they reach him; the child stays the same, heart dim (telling without doing, words alone, advice that changes nothing)", False),
 }
-STATIONS = ["meal", "circle", "read", "dua", "pray", "phone_scene", "clock", "dawn", "doorway", "imitate", "path_split", "scale", "door_open", "door_close", "lamp", "wall", "rain", "chain_break", "mirror", "crowd_spread"]
+STATIONS = ["meal", "circle", "read", "dua", "pray", "phone_scene", "clock", "dawn", "doorway", "imitate", "tell", "path_split", "scale", "door_open", "door_close", "lamp", "wall", "rain", "chain_break", "mirror", "crowd_spread"]
 STATION_OF = {m: ("door" if m in ("door_open", "door_close") else m) for m in STATIONS}
 # مجموعات الصورة: الفيديو لازم يمر على 3 مجموعات مختلفة على الأقل (مكان أو حجم أو موضوع مختلف)
 GROUP = {**{m: "people" for m in ("appear", "connect", "distract", "thin", "break_free", "approach", "pulse", "dim", "guard", "hold")},
