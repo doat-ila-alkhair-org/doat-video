@@ -115,6 +115,11 @@ def mode(t):
 SHOT = {"appear": "medium", "connect": "wide", "distract": "close_parent", "thin": "wide", "dim": "close_child", "break_free": "medium",
         "approach": "medium", "pulse": "medium", "guard": "medium", "hold": "wide"}
 for _m in STATIONS: SHOT[_m] = "st:" + STATION_OF[_m]
+SHOTS = []                 # لقطة لكل معنى؛ معنى في البيت بعد محطة يرجّع الكاميرا للبيت (قبل: النهاية كانت تبقى عند المحطة وما تبانش)
+for _b in BEATS:
+    _k = SHOT.get(_b["meaning"])
+    if _k is None and SHOTS and SHOTS[-1][1].startswith("st:"): _k = "medium"
+    if _k: SHOTS.append((_b, _k))
 def framing(kind, t):
     """حجم اللقطة: عامة، متوسطة (الاثنين يملؤون الصورة)، قريبة على واحد، أو محطة."""
     if kind.startswith("st:"): o = ST_POS[kind[3:]]; return np.array([o[0], o[1] - 30., -980.])
@@ -124,15 +129,15 @@ def framing(kind, t):
     return np.array([-20., -50., -880.])
 def camera(t):
     md, k, b = mode(t)
-    sh = [x for x in BEATS if x["t"] <= t and x["meaning"] in SHOT]
+    sh = [x for x in SHOTS if x[0]["t"] <= t]
     if sh:
-        cur = framing(SHOT[sh[-1]["meaning"]], t); prev = framing(SHOT[sh[-2]["meaning"]], t) if len(sh) > 1 else (cur if sh[0]["t"] < .6 else framing("medium", t))   # أول لقطة من أول ثانية: بلا سفر
+        cur = framing(sh[-1][1], t); prev = framing(sh[-2][1], t) if len(sh) > 1 else (cur if sh[0][0]["t"] < .6 else framing("medium", t))   # أول لقطة من أول ثانية: بلا سفر
         if abs(cur[0] - prev[0]) > 1000:      # بين أماكن بعيدة: قطع مع دفعة للأمام (لا سفر في فضاء فارغ)
-            pos = cur + np.array([0., 0., 180. * (1 - ss((t - sh[-1]["t"]) / .7))])
+            pos = cur + np.array([0., 0., 180. * (1 - ss((t - sh[-1][0]["t"]) / .7))])
         else:
-            e = spring((t - sh[-1]["t"]) / .9); pos = prev + (cur - prev) * e
+            e = spring((t - sh[-1][0]["t"]) / .9); pos = prev + (cur - prev) * e
     else: pos = framing("medium", t)
-    if (last_of(("pull_out", "guard", "hold", "dive"), t) or {"t": -1})["t"] > (sh[-1]["t"] if sh else -1) and abs(pos[0] - HC[0]) > 1000:
+    if (last_of(("pull_out", "guard", "hold", "dive"), t) or {"t": -1})["t"] > (sh[-1][0]["t"] if sh else -1) and abs(pos[0] - HC[0]) > 1000:
         pos = framing("medium", t)            # الرجوع للبيت من محطة: قطع، ماشي سفر
     cx, cy, cz = pos; cz += 60 * math.sin(t * .2)
     p = last_of(("pull_out",), t); g = last_of(("guard", "hold"), t)
@@ -378,7 +383,7 @@ def outside(c, t, cam, S):
         po = proj(o, cam)
         if not po or not (-1400 < po[0] < W + 1400): continue
         STN.QA = QA if (QA is not None and 0 < po[0] < W) else None          # نفحص المحطة اللي الكاميرا واقفة عندها فقط
-        lb = ms[-1]; k_ = cl((t - lb["t"]) / max(2.5, min(5., lb["t1"] - lb["t"])))
+        lb = ms[-1]; k_ = cl((t - lb["t"]) / max(STN.MIN_DUR.get(nm, 2.5), min(5., lb["t1"] - lb["t"])))      # مشهد بحركة تكتمل (الفجر) يكمل في وقت جملته
         if nm == "door": STN.door(c, o, cam, k_, t, closing=lb["meaning"] == "door_close")
         else: STN.DRAW[nm](c, o, cam, k_, t)
     return pc

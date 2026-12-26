@@ -1,7 +1,7 @@
 """غرفة ٣ — السيناريو: توقيت كل كلمة للجمل المختارة (Whisper على نافذتها فقط)، القص في أهدأ لحظة بين كلمتين،
 ثم الترتيب: خطاف ← قصة ← خاتمة، وصوت الشيخ وحده موصولًا بفواصل قصيرة.
 python3 rooms/script.py work   → work/story.json و work/voice.wav"""
-import json, os, subprocess, sys, wave
+import json, os, re, subprocess, sys, wave
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import PART, PROPHET, align, cut_clean, envelope, norm, part_audio, quiet_near, sim, whisper_words
@@ -40,6 +40,14 @@ for n, c in enumerate(CH["sentences"]):
     if not aligned: print("لا توقيت، تُرمى:", " ".join(c["words"])[:50]); continue
     a, b = find_span(aligned, c["words"])
     span = aligned[a:b + 1]
+    # المقطع ينتهي على معنى كامل: ما ينتهيش على شرط أو ربط مفتوح («وإذا…»، «لكن…»)؛ التفريغ قليل النقاط، فنقص الذيل المفتوح
+    OPEN = re.compile(r"^(و|ف)?(إذا|اذا|إن|ان|لو|لكن|لكنّ|لأن|لان|حتى|ثم|أما|اما)$")
+    k_end = max((i_ for i_, x_ in enumerate(span) if re.search(r"[.!?؟…]$", x_["w"])), default=-1)
+    if k_end < len(span) - 1:
+        tail = [i_ for i_ in range(k_end + 1, len(span)) if OPEN.match(norm(span[i_]["w"]).strip("،,"))]
+        if tail and tail[-1] >= .6 * len(span) and tail[-1] > 0: print(f"  نقصنا ذيلًا مفتوحًا ({len(span) - tail[-1]} كلمة)"); span = span[:tail[-1]]
+        elif tail and k_end + 1 >= .6 * len(span): print("  نقصنا المقطع لآخر جملة كاملة"); span = span[:k_end + 1]
+        elif tail: print("المقطع ينتهي على كلام مفتوح: يُرمى"); continue
     # كم كلمة من الجملة سمعها Whisper فعلًا قرب مكانها (مطابقة الكلام للتفريغ)
     heard = sum(1 for x in span if any(sim(norm(x["w"]), norm(y["w"])) >= .6 and abs(y["t"] - x["t"]) < 700 for y in asr))
     env = envelope(win)

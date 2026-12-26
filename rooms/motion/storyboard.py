@@ -55,7 +55,9 @@ quote = " ".join(w["w"] for w in WORDS)
 TARGET = {k for k, v in MEANINGS.items() if v[1]}
 INSIDE_OK = {"pulse", "feed_shell", "ignite", "dim", "dive"}         # ما يُرى وهي داخل القلب
 EXIT = {"pull_out", "guard", "hold"} | set(STATIONS)
-ENDS = {"hold", "guard", "ignite", "grow", "crowd_spread", "rain", "door_open", "lamp", "chain_break"}
+ENDS = {"hold", "guard", "ignite", "grow", "imitate", "circle", "doorway", "dua", "lamp"}      # نهاية دافئة
+SYMB = {"path_split", "scale", "door_open", "door_close", "lamp", "wall", "rain", "chain_break", "mirror", "crowd_spread"}
+TIMEW = re.compile(r"(وقت|ساع|يوم|ايام|ليل|نهار|عمر|زمن|دقيق|سنه|سنين|شهر|صبح|فجر|غدوه|امس|بكري|متاخر|اعمار|الدهر)")
 
 
 def pos(ph, start=0):
@@ -106,6 +108,23 @@ def validate(sb):
     if beats and len(NW) - lastpos > 16: E.append("the last beats leave the end of the quote empty: add a beat near the end")
     if inside: E.append("the camera stays inside the heart at the end: come out with pull_out, guard or hold")
     if beats and beats[-1].get("meaning") not in ENDS: E.append(f"end on one of {sorted(ENDS)}")
+    if beats and beats[-1].get("meaning") in ENDS:            # النهاية الدافئة تبقى في الصورة ثانيتين على الأقل
+        kl = pos(beats[-1].get("at", ""), 0)[0]
+        if kl is not None and WORDS[-1]["e"] / 1000. - WORDS[kl]["t"] / 1000. < .7: E.append("the last beat starts too late to be seen: start the closing beat a few words earlier")
+    if sum(1 for b in beats if b.get("meaning") in SYMB) > 2: E.append(f"use at most 2 symbolic scenes ({', '.join(sorted(SYMB))}); tell the rest with the same two people in everyday scenes")
+    for i, b in enumerate(beats):           # الساعة غير كي يهدر الشيخ على الوقت
+        if b.get("meaning") != "clock": continue
+        k0 = pos(b.get("at", ""), 0)[0] or 0; k1 = pos(beats[i + 1].get("at", ""), k0 + 1)[0] if i + 1 < len(beats) else len(NW)
+        if not any(TIMEW.search(w) for w in NW[max(0, k0 - 3):(k1 or len(NW))]): E.append(f"beat {i}: 'clock' only where the words speak of time; pick another picture here")
+    arc = sb.get("arc") or {}
+    try: ai, aj, ak = int(arc.get("start")), int(arc.get("change")), int(arc.get("end"))
+    except Exception: ai = aj = ak = None
+    if ai is None or not (0 <= ai < aj < ak < len(beats)) or ak < len(beats) - 2:
+        E.append("give 'arc' {start, change, end}: the indexes of the beats where the same two people's small story begins, changes and ends (end = one of the last 2 beats)")
+    elif any(ALIASES.get(beats[x].get("subject"), beats[x].get("subject")) not in ("a", "b") for x in (ai, aj, ak)):
+        E.append("the arc's start, change and end beats must have subject a or b (the same people carry the story)")
+    if beats and sum(1 for b in beats if ALIASES.get(b.get("subject"), b.get("subject")) in ("a", "b")) < .6 * len(beats):
+        E.append("at least 60% of beats must have subject a or b: the same people carry the story, not separate ideas")
     if len({GROUP.get(b.get("meaning")) for b in beats if b.get("meaning") in GROUP}) < 3:
         E.append("show at least 3 clearly different pictures: mix meanings from different groups (people, inside the heart, society, growth, and the stations: path_split, scale, door, lamp, wall, rain, chain_break, mirror, crowd_spread, each a different place)")
     if len({b.get("meaning") for b in beats}) < 6: E.append("use at least 6 different meanings so the picture keeps changing")
@@ -157,8 +176,9 @@ Other rules:
 - When the sheikh FORBIDS something (لا يجوز، لا يحل، حرام، نهى...), show it being PREVENTED (guard, wall, break_free, chain_break, door_close on the wrong), never happening.
 - 'dive' goes into the heart of b (or of a when alone). While inside, only {", ".join(sorted(INSIDE_OK))} are visible; leave with pull_out, guard or hold.
 - Each beat starts at a phrase: "at" = its first 2-3 words copied exactly from the quote, in order. The first beat starts at the first word. A new beat every 5 to 10 words. Never more than 14 words without one; count the words.
-- Story with a turn: setup (what the sheikh names), the problem growing, a clear turning point, the answer. Give in "contrast" the indexes of the 2 beats that carry the main contrast (before / after).
-- Prefer the everyday scenes (meal, circle, read, dua, pray, phone_scene, clock, dawn, doorway, imitate) when the sheikh names concrete things or acts; use the symbolic ones (light, threads, doors, scales) for inner states. End on the warmest moment, held: hold, guard, ignite or grow.
+- ONE small story carried by the SAME two people (cast a and b) from start to end, like a short film: a beginning (who they are, what is wrong or missing), a change (the turning point), and an ending (what changed in them). Not separate scenes with different people. Give in "arc" the beat indexes {{"start": i, "change": j, "end": k}}; most beats have subject a or b. Give in "contrast" the indexes of the 2 beats that carry the main contrast (before / after).
+- Tell it mostly with the everyday scenes (meal, circle, read, dua, pray, phone_scene, dawn, doorway, imitate) and the home scenes of the two people (appear, connect, distract, thin, dim, break_free, approach, dive, ignite, grow, hold). At most 2 symbolic scenes (path_split, scale, door_open, door_close, lamp, wall, rain, chain_break, mirror, crowd_spread). 'clock' only where the words speak of time.
+- End on the warmest moment of the two people, started a few words before the end so it stays on screen: hold, guard, ignite, grow, imitate, circle, doorway, dua or lamp.
 - Never depict the Prophet (peace be upon him), a Companion, a prophet or an angel. The figures are ordinary people of today. Nobody speaks.
 - keywords: 3 to 12 words from the quote that glow in the captions (the key words of the meaning).
 - Choose the central image from THIS lesson's words. Do not reuse the central image of a recent video:
@@ -171,7 +191,7 @@ Return JSON only."""
 
 GLOSS = (', "gloss": [{"phrase": "a phrase of the quote, copied", "msa": "the same phrase in Modern Standard Arabic", "meaning_en": "its meaning in English"}]'
          ' (cover the whole quote, phrase by phrase; this shows how well you understood the Algerian dialect)') if os.environ.get("SB_GLOSS") else ""
-MECH = re.compile(r"keyword '|use 8 to 18 beats|same meaning as the beat before|is used \d+ times|'at' must|leave the end of the quote empty|more than 14 words without|subject must be|give 3 to 12 keywords|'why' is empty|repeats the last published video|repeat the last published video")
+MECH = re.compile(r"keyword '|use 8 to 18 beats|same meaning as the beat before|is used \d+ times|'at' must|leave the end of the quote empty|more than 14 words without|subject must be|give 3 to 12 keywords|'why' is empty|repeats the last published video|repeat the last published video|starts too late to be seen|use at most 2 symbolic|'clock' only where|give 'arc'|arc's start|at least 60% of beats")
 def mechanical(errs): return bool(errs) and len(errs) <= 2 and all(MECH.search(e) for e in errs)
 
 
@@ -195,7 +215,7 @@ JSON format:
 {{"idea": "the central visual image in one English sentence", "idea_ar": "نفس الفكرة بجملة عربية", "silent_expect": "what a silent viewer should understand, one English sentence",
  "cast": {{"a": "adult", "b": "child"}}, "distraction": "phones",
  "beats": [{{"at": "first words of phrase", "meaning": "appear", "subject": "a", "target": "", "why": "why this plain picture fits these words"}}],
- "keywords": ["..."], "contrast": [2, 7]{GLOSS}}}"""
+ "keywords": ["..."], "contrast": [2, 7], "arc": {{"start": 0, "change": 5, "end": 10}}{GLOSS}}}"""
 
 
 def review(sb):
@@ -210,7 +230,8 @@ def review(sb):
                     "For each numbered line: does this plain picture carry the meaning of these Arabic words (Algerian dialect)? "
                     "Answer ok true/false, and contradicts true if the picture shows the opposite of the words.\n" + "\n".join(lines) +
                     f"\n\nIs this storyboard's central idea essentially the same as one of these recent videos (same central image or contrast)? New idea: {sb.get('idea')}\nRecent:\n{rec}\n"
-                    'JSON: {"carry": [{"i": 0, "ok": true, "contradicts": false, "reason": ""}], "same_as_recent": false, "which": ""}', tier="lite", tries=2)
+                    f"\nDo the same two people (a: {(sb.get('cast') or {}).get('a')}, b: {(sb.get('cast') or {}).get('b')}) carry ONE small story across the beats, with a beginning, a change and an ending, as in a short film? Or is it a row of separate scenes? Answer one_story true/false.\n"
+                    'JSON: {"carry": [{"i": 0, "ok": true, "contradicts": false, "reason": ""}], "same_as_recent": false, "which": "", "one_story": true, "story_reason": ""}', tier="lite", tries=2)
     if not r: return []                                  # المراجعة ما ردتش: الفحص بلا صوت على اللقطات يجي بعد
     C = {int(c.get("i", -1)): c for c in r.get("carry", []) if str(c.get("i", "")).lstrip("-").isdigit()}
     E, n = [], len(bs)
@@ -221,6 +242,7 @@ def review(sb):
         if c.get("contradicts"): E.append(f"beat {i}: the picture shows the opposite of its words ({str(c.get('reason', ''))[:100]})")
     ok = sum(1 for c in C.values() if c.get("ok")); 
     if C and ok / max(1, n) < .6: E.append(f"only {ok} of {n} beats carry their words (need 60%): pick meanings whose plain picture shows the words, such as the everyday scenes")
+    if r.get("one_story") is False: E.append(f"not one story: the same two people must carry a beginning, a change and an ending ({str(r.get('story_reason', ''))[:100]})")
     if r.get("same_as_recent"): E.append(f"too close to a recent video ({str(r.get('which', ''))[:100]}): choose a different central image")
     return E
 
