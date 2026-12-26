@@ -1,0 +1,9 @@
+{
+ "run": "51899680247",
+ "text": "gemini:gemini-3.5-flash-lite",
+ "images": [],
+ "review_ok": null,
+ "geminiKey": true,
+ "hfToken": false,
+ "providerLog": []
+}
