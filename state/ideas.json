@@ -47,5 +47,28 @@
    "scale",
    "wall"
   ]
+ },
+ {
+  "contentId": "6giztjD-KbJoDt-EBxrujg",
+  "benefitId": "UXaZrhTcfzJle6_rI4vd3g",
+  "benefit": "لسان الحال والتربية بالقدوة أبلغ وأشد تأثيراً في الناس والأبناء من لسان المقال ومجرد الكلام.",
+  "idea": "A child mirrors a father's silent acts of dawn prayer and guarded speech, growing into a tree of light that outweighs spoken words.",
+  "cast": {
+   "a": "adult",
+   "b": "child"
+  },
+  "distraction": "phones",
+  "meanings": [
+   "clock",
+   "crowd_spread",
+   "dawn",
+   "doorway",
+   "grow",
+   "imitate",
+   "lamp",
+   "pray",
+   "scale",
+   "wall"
+  ]
  }
 ]
