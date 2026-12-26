@@ -47,5 +47,28 @@
    "scale",
    "wall"
   ]
+ },
+ {
+  "contentId": "6giztjD-KbJoDt-EBxrujg",
+  "benefitId": "UXaZrhTcfzJle6_rI4vd3g",
+  "benefit": "لسان الحال والتربية بالقدوة أبلغ وأشد تأثيراً في الناس والأبناء من لسان المقال ومجرد الكلام.",
+  "idea": "Actions resonate where words fade: a father's silent deeds of prayer, dawn rising, and clean speech inspire his child to mirror him completely.",
+  "cast": {
+   "a": "adult",
+   "b": "child"
+  },
+  "distraction": "shadows",
+  "meanings": [
+   "approach",
+   "circle",
+   "dawn",
+   "doorway",
+   "imitate",
+   "lamp",
+   "pray",
+   "read",
+   "tell",
+   "wall"
+  ]
  }
 ]
