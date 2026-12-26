@@ -12,7 +12,27 @@ concurrency:
   group: meaning-sample
   cancel-in-progress: true
 jobs:
+  guard:                                   # مرة وحدة: سنة 2026 برك، وما تخدمش زوج مرات (علامة في فرع meaning)
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    outputs:
+      ok: ${{ steps.g.outputs.ok }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: meaning
+      - id: g
+        run: |
+          if [ "$(date -u +%Y)" != "2026" ]; then echo "ماشي 2026: ما نخدموش"; exit 0; fi
+          if [ -f state/test-dec27.started ]; then echo "التجربة بدات من قبل: ما نعاودوش"; exit 0; fi
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          date -u +%FT%TZ > state/test-dec27.started; git add state/test-dec27.started
+          git commit -q -m "تجربة 27 ديسمبر بدات [skip ci]" && git push -q origin HEAD:meaning && echo "ok=1" >> "$GITHUB_OUTPUT"
   sample:
+    needs: guard
+    if: needs.guard.outputs.ok == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
