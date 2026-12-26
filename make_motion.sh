@@ -107,7 +107,8 @@ sb = json.load(open(os.path.join(w, "storyboard.json"))); ch = json.load(open(os
 rec = {"contentId": cid, "benefitId": ch.get("benefitId"), "benefit": ch.get("title", ""), "idea": sb.get("idea", ""), "cast": sb.get("cast"),
        "distraction": sb.get("distraction", "phones"), "meanings": sorted({b["meaning"] for b in sb["beats"]})}
 p = "state/ideas.json"; I = json.load(open(p)) if os.path.exists(p) else []
-import shutil; shutil.rmtree(os.path.join("state", "resume", cid), ignore_errors=True)
-if mode == "full": I.append(rec); json.dump(I, open(p, "w"), ensure_ascii=False, indent=1)     # سجل الأفكار: الفيديو التالي ما يعاودهاش
+import shutil
+if m["verdict"].get("pass"): shutil.rmtree(os.path.join("state", "resume", cid), ignore_errors=True)      # الدرس يبقى في الانتظار حتى يخرج منه فيديو ناجح
+if mode == "full" and m["verdict"].get("pass"): I.append(rec); json.dump(I, open(p, "w"), ensure_ascii=False, indent=1)     # سجل الأفكار: غير الفيديوهات اللي نجحت (الفاشلة ما تمنعش نعاودو نفس الدرس)
 json.dump(rec, open(os.path.join(w, "idea.json"), "w"), ensure_ascii=False, indent=1)
 P
