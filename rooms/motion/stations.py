@@ -266,7 +266,7 @@ DRAW = {"path_split": path_split, "scale": scale, "door": door, "lamp": lamp, "w
 # الناس نفس ناس العينة 4: ثوب طويل بلا ملامح، رأس دائري، قلب جوهرة. الوقفات بمنظر جانبي، بوحدات من طول الشخص h،
 # الأصل عند القاعدة على الأرض (y للأعلى سالب)، والوجه لليمين (face=1).
 J = ("head", "neck", "sh", "el", "ha", "hip", "kn", "ft")
-MIN_DUR = {"tell": 2.2, "dawn": 1.6, "doorway": 1.8, "door": 1.8, "lamp": 2.0, "chain_break": 2.0}      # أقصر وقت يكمل فيه المشهد حركته (الصلاة تبقى بطيئة)
+MIN_DUR = {"tongue": 2.6, "show": 2.6, "tell": 2.2, "dawn": 1.6, "doorway": 1.8, "door": 1.8, "lamp": 2.0, "chain_break": 2.0}      # أقصر وقت يكمل فيه المشهد حركته (الصلاة تبقى بطيئة)
 POSES = {
     # قيام: اليدان مضمومتان على الصدر
     "qiyam": {"head": (.01, -.905), "neck": (0, -.825), "sh": (0, -.785), "el": (.07, -.665), "ha": (.1, -.7), "hip": (0, -.48), "kn": (.01, -.25), "ft": (0, 0)},
@@ -772,5 +772,81 @@ def clock(c, O, cam, k, t, a=1.):
     _box("obj", [(ce[0] - R, ce[1] - R), (ce[0] + R, ce[1] + R)])
 
 
-DRAW.update({"tell": tell, "meal": meal, "circle": circle, "read": read, "dua": dua, "pray": pray, "phone_scene": phone_scene,
+
+def tongue(c, O, cam, k, t, a=1.):
+    """حفظ اللسان: ناس جالسين في الدار؛ واحد يبدا يهدر على غايب فتطلع منه نقاط مظلمة، الأب يرد بالخير فيخرج نور من قلبه
+    والنقاط تذوب، والصغير يتفرج وقلبه يضوي (عفة اللسان، لا غيبة، الكلام الطيب)."""
+    y = 430
+    _pool(c, O, cam, 0, y, a, 460)
+    talk = ss(min(1., k / .3)); ans = ss(cl((k - .38) / .3)); clean = ss(cl((k - .48) / .35))
+    hg = 560                                                   # الضيف (يسار)
+    pg = person(c, O, cam, wpose("sit", -300, y, hg, 1), hg, CREAM, a * .85, face=1, heart=.25)
+    po = dict(POSES["sit"]); lift = ans                        # الأب يرفع يدو بلطف وهو يرد
+    po["el"] = (.08 + .04 * lift, -.31 - .08 * lift); po["ha"] = (.2 + .06 * lift, -.25 - .22 * lift)
+    hp = 680; pa = person(c, O, cam, wpose(po, 90, y, hp, -1), hp, CREAM, a, face=-1, heart=.4 + .6 * ans)
+    hc = 460; pc_ = person(c, O, cam, wpose("sit", 330, y, hc, -1), hc, GOLD_L, a * .9, face=-1, z=40, heart=.2 + .8 * clean)
+    if not (pg and pa and pc_): return
+    gs_ = pg["head"][2]; gx, gy = pg["head"][0] + 30 * gs_, pg["head"][1] - 10 * gs_
+    for i in range(26):                                        # النقاط المظلمة: تطلع من الضيف وتتكاثر فوق المجلس، ثم تذوب في النور
+        u = ((t * .3 + i / 26.) % 1.) * talk
+        if u <= 0: continue
+        ang = -1.95 + 1.5 * ((i * .618) % 1.)                      # تتفرق كسحابة فوق المجلس، ماشي خيط
+        x = gx + math.cos(ang) * 360 * u * gs_ + 40 * math.sin(i * 2.3 + t) * gs_ * u + 120 * u * gs_; yy = gy + math.sin(ang) * 300 * u * gs_
+        al = a * min(1., u * 5) * (1 - clean) * (1 - .4 * u)
+        if al > .02:
+            r = (9 + 9 * u) * gs_
+            c.drawCircle(x, yy, r * 1.9, glow(col(110, 90, 130), .25 * al, r))
+            c.drawCircle(x, yy, r, P(col(28, 22, 38), al))
+    hx = pa["sh"][0] + (pa["hip"][0] - pa["sh"][0]) * .32; hy = pa["sh"][1] + (pa["hip"][1] - pa["sh"][1]) * .32; s = pa["hip"][2]
+    if ans > 0:                                                # النور من قلب الأب يتسع ويغطي النقاط
+        c.drawCircle(hx, hy, (60 + 420 * clean) * s, glow(GOLD_L, .32 * a * ans, (30 + 130 * clean) * s))
+        for i in range(3):
+            r = ((t * .5 + i / 3.) % 1.) * 420 * s * ans
+            ring = skia.Path(); ring.addCircle(hx, hy, r)
+            c.drawPath(ring, _gs(GOLD_L, a * .5 * (1 - r / (420 * s + 1e-6)) * ans, 2 * s, 3 * s))
+    _motes(c, O, cam, t, a * .6, 14)
+    _box("obj", [_p(O, -440, -200, cam), _p(O, 420, y, cam)])
+
+
+def show(c, O, cam, k, t, a=1.):
+    """القدوة بالفعل: الكبير يسقي نبتة والصغير قدّامو يتفرج؛ من بعد الصغير يسقي نبتتو بنفس الحركة، والنبتتين يكبروا
+    (اعمل قدامي، التعليم بالفعل ماشي بالكلام)."""
+    y = 440
+    _pool(c, O, cam, 0, y, a, 460)
+    ua = ss(cl(k / .3)); wa = cl((k - .12) / .3)               # الكبير ينحني ويسقي
+    uc = ss(cl((k - .5) / .25)); wc = cl((k - .6) / .3)        # الصغير يعاود نفس الحركة
+    def pour(x, h, face, u, color, z=0.):
+        po = dict(mixp(POSES["stand"], POSES_GIVE, u))
+        po["sh"] = (po["sh"][0] + .04 * u, po["sh"][1] + .03 * u); po["head"] = (po["head"][0] + .07 * u, po["head"][1] + .06 * u)
+        po["el"] = (.12 * u + .02 * (1 - u), -.63 + .02 * u); po["ha"] = (.27 * u + .03 * (1 - u), -.5 - .02 * u)
+        return person(c, O, cam, wpose(po, x, y, h, face), h, color, a, face=face, z=z)
+    def plant(x, g, z=0.):
+        b = _p(O, x, y, cam, z); tp = _p(O, x, y - (40 + 170 * g), cam, z)
+        if not (b and tp): return
+        s = b[2]; c.drawLine(b[0], b[1], tp[0], tp[1], _gs(GOLD, a, 3 * s, 0))
+        for side in (-1, 1):
+            for j in range(int(1 + 3 * g)):
+                yy = b[1] + (tp[1] - b[1]) * (.35 + .2 * j); lf = skia.Path(); lf.moveTo(b[0], yy)
+                lf.quadTo(b[0] + side * 34 * s, yy - 20 * s, b[0] + side * 46 * s * (.6 + .4 * g), yy - 6 * s)
+                c.drawPath(lf, _gs(GOLD_L, a * .9, 2.4 * s, 2 * s))
+        c.drawCircle(b[0], b[1], 30 * s, glow(GOLD_L, .35 * a * (.4 + g), 14 * s))
+    def can(pp, face, w):                                      # إبريق صغير في اليد، والماء ينزل منه
+        if not pp: return
+        s = pp["ha"][2]; hx, hy = pp["ha"][0], pp["ha"][1]
+        body = skia.Path(); body.addRoundRect(skia.Rect(hx - 22 * s, hy - 4 * s, hx + 22 * s, hy + 30 * s), 8 * s, 8 * s)
+        lit(c, body, CREAM, a, s, fill=.25, rim=.9, gl=.3, width=1.4)
+        sx, sy = hx + face * 22 * s, hy + 6 * s; ex, ey = hx + face * 52 * s, hy - 8 * s
+        c.drawLine(sx, sy, ex, ey, _gs(CREAM, a * .9, 3 * s, 1 * s))
+        if 0 < w < 1:
+            for i in range(8):
+                u = ((t * 1.8 + i / 8.) % 1.)
+                c.drawCircle(ex + face * 4 * s, ey + u * 140 * s, 5 * s, glow(col(170, 225, 235), .9 * a * (1 - u * .7), 3 * s))
+    plant(-75, .25 + .75 * wa); plant(175, .2 + .8 * wc, 20)
+    pa = pour(-300, 640, 1, ua, CREAM)
+    pc_ = pour(330, 430, -1, uc, GOLD_L, 20)                  # الصغير قدّام الكبير يشوف فيه، من بعد يسقي نبتتو
+    can(pa, 1, wa); can(pc_, -1, wc)
+    _motes(c, O, cam, t, a * .6, 14)
+    _box("obj", [_p(O, -440, -200, cam), _p(O, 420, y, cam, 20)])
+
+DRAW.update({"tongue": tongue, "show": show, "tell": tell, "meal": meal, "circle": circle, "read": read, "dua": dua, "pray": pray, "phone_scene": phone_scene,
              "clock": clock, "dawn": dawn, "doorway": doorway, "imitate": imitate})

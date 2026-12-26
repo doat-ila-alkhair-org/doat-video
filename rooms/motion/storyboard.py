@@ -64,6 +64,7 @@ MAIN_TRIG = {
     "society": re.compile(r"(مجتمع|امه|اسر|عائل|الناس|بيوت|كثير من)"),
 }
 MAIN_OF = {"distract": "screens", "phone_scene": "screens", "connect": "thread", "pulse": "thread", "pull_out": "society"}
+HOMEW = re.compile(r"(بيت|البيت|دار|الدار|منزل|دخل|يدخل|رجع|يرجع|عاد|يعود|اسر|عائل|اهل|باب|دارو|دارهم)")
 TIMEW = re.compile(r"(وقت|ساع|يوم|ايام|ليل|نهار|عمر|زمن|دقيق|سنه|سنين|شهر|صبح|فجر|غدوه|امس|بكري|متاخر|اعمار|الدهر)")
 
 
@@ -126,6 +127,10 @@ def validate(sb):
         if b.get("meaning") != "clock": continue
         k0 = pos(b.get("at", ""), 0)[0] or 0; k1 = pos(beats[i + 1].get("at", ""), k0 + 1)[0] if i + 1 < len(beats) else len(NW)
         if not any(TIMEW.search(w) for w in NW[max(0, k0 - 3):(k1 or len(NW))]): E.append(f"beat {i}: 'clock' only where the words speak of time; pick another picture here")
+    for i, b in enumerate(beats):           # باب الدار غير كي يهدر الشيخ على الدار، العائلة أو الرجوع
+        if b.get("meaning") != "doorway": continue
+        k0 = pos(b.get("at", ""), 0)[0] or 0; k1 = pos(beats[i + 1].get("at", ""), k0 + 1)[0] if i + 1 < len(beats) else len(NW)
+        if not any(HOMEW.search(w) for w in NW[max(0, k0 - 3):(k1 or len(NW))]): E.append(f"beat {i}: 'doorway' only where the words speak of home, family or returning; pick another picture here")
     arc = sb.get("arc") or {}
     try: ai, aj, ak = int(arc.get("start")), int(arc.get("change")), int(arc.get("end"))
     except Exception: ai = aj = ak = None
@@ -198,7 +203,7 @@ Other rules:
 - 'dive' goes into the heart of b (or of a when alone). While inside, only {", ".join(sorted(INSIDE_OK))} are visible; leave with pull_out, guard or hold.
 - Each beat starts at a phrase: "at" = its first 2-3 words copied exactly from the quote, in order (4-5 words when those 2-3 words repeat in the quote). The first beat starts at the first word. A new beat every 5 to 10 words. Never more than 14 words without one; count the words.
 - ONE small story carried by the SAME two people (cast a and b) from start to end, like a short film: a beginning (who they are, what is wrong or missing), a change (the turning point), and an ending (what changed in them). Not separate scenes with different people. Give in "arc" the beat indexes {{"start": i, "change": j, "end": k}}; most beats have subject a or b. Give in "contrast" the indexes of the 2 beats that carry the main contrast (before / after).
-- Tell it mostly with the everyday scenes (meal, circle, read, dua, pray, phone_scene, dawn, doorway, imitate, tell) and the home scenes of the two people (appear, connect, distract, thin, dim, break_free, approach, dive, ignite, grow, hold). At most 2 symbolic scenes (path_split, scale, door_open, door_close, lamp, wall, rain, chain_break, mirror, crowd_spread). 'clock' only where the words speak of time.
+- Tell it mostly with the everyday scenes (meal, circle, read, dua, pray, phone_scene, dawn, doorway, imitate, tell, tongue, show) and the home scenes of the two people (appear, connect, distract, thin, dim, break_free, approach, dive, ignite, grow, hold). At most 2 symbolic scenes (path_split, scale, door_open, door_close, lamp, wall, rain, chain_break, mirror, crowd_spread). 'clock' only where the words speak of time, 'doorway' only where they speak of home, family or returning.
 - End on the warmest moment of the two people, started a few words before the end so it stays on screen: hold, guard, ignite, grow, imitate, circle, doorway, dua, lamp, or pray with subject b (the child now does it alone).
 - Never depict the Prophet (peace be upon him), a Companion, a prophet or an angel. The figures are ordinary people of today. Nobody speaks.
 - keywords: 3 to 12 words from the quote that glow in the captions (the key words of the meaning).
@@ -212,7 +217,7 @@ Return JSON only."""
 
 GLOSS = (', "gloss": [{"phrase": "a phrase of the quote, copied", "msa": "the same phrase in Modern Standard Arabic", "meaning_en": "its meaning in English"}]'
          ' (cover the whole quote, phrase by phrase; this shows how well you understood the Algerian dialect)') if os.environ.get("SB_GLOSS") else ""
-MECH = re.compile(r"keyword '|appears more than once from here|main image of the last published|use 8 to 18 beats|same meaning as the beat before|is used \d+ times|'at' must|leave the end of the quote empty|more than 14 words without|subject must be|give 3 to 12 keywords|'why' is empty|repeats the last published video|repeat the last published video|starts too late to be seen|use at most 2 symbolic|'clock' only where|give 'arc'|arc's start|at least 60% of beats")
+MECH = re.compile(r"keyword '|'doorway' only where|appears more than once from here|main image of the last published|use 8 to 18 beats|same meaning as the beat before|is used \d+ times|'at' must|leave the end of the quote empty|more than 14 words without|subject must be|give 3 to 12 keywords|'why' is empty|repeats the last published video|repeat the last published video|starts too late to be seen|use at most 2 symbolic|'clock' only where|give 'arc'|arc's start|at least 60% of beats")
 def mechanical(errs): return bool(errs) and len(errs) <= 2 and all(MECH.search(e) for e in errs)
 
 

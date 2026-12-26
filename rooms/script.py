@@ -32,6 +32,7 @@ PUNCT = "،,.:؛؟!?…"
 ASIDE = {"سامحني", "سامحوني", "سمحلي", "اسمحلي", "سمحولي", "سامحنا"}
 ADDR = {"استاذ", "استاذي", "يا", "اخي", "خويا", "شيخ", "شيخنا"}
 PARTICLE = {"ما", "مما", "في", "من", "على", "عن", "الى", "مع", "بلي", "باش", "اللي", "لي", "كي", "اذا", "بش"}     # ما يكملوش جملة: قبل وقفة = تلعثم
+OPENERS = {"بل", "و", "ف", "يعني", "ثم", "اذن", "ها", "اه"}      # ماشي «إذا» ولا «لكن»: يبدلو المعنى
 KEEP = {"لا", "نعم", "ها", "هاه", "ايه", "اه", "بلى", "يا", "اي", "هو", "هي", "هم", "انا", "انت", "نحن", "الله"}
 def _cl(w): return re.sub(r"[ـ\u064b-\u0652]", "", norm(w).strip(PUNCT))
 def _bare(w): c_ = _cl(w); return c_[1:] if len(c_) > 3 and c_[0] in "وف" else c_
@@ -54,6 +55,10 @@ def stumbles(words):
             if c_ in PARTICLE or (len(c_) <= 3 and c_[:2] in ("يت", "تت", "نت")): drop.add(i); continue      # حرف عند وقفة («ما،» «في،») أو بداية فعل مقطوعة («يتا،»)
             if len(b_) >= 2 and any(_bare(words[j]["w"]) != b_ and _bare(words[j]["w"]).startswith(b_) for j in range(i + 1, min(n, i + 8))): drop.add(i); continue
             if any(_bare(words[j]["w"]) == b_ and _cl(words[j]["w"]) != c_ for j in range(i + 1, min(n, i + 5))): drop.add(i); continue
+    j = 0                                                       # رابط في أول المقطع («بل»، «و»، «يعني») يبان مقطوع من جملة قبلو: يتحذف إذا الجملة تقوم بلاه
+    while j < n - 3 and (j in drop or _cl(words[j]["w"]) in OPENERS):
+        if _cl(words[j]["w"]) in OPENERS: drop.add(j)
+        j += 1
     kept = [i for i in range(n) if i not in drop]
     for a_, b_ in zip(kept, kept[1:]):
         if _cl(words[a_]["w"]) == _cl(words[b_]["w"]): drop.add(a_)
