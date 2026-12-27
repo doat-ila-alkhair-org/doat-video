@@ -4,7 +4,7 @@ python3 rooms/script.py work   → work/story.json و work/voice.wav"""
 import json, os, re, subprocess, sys, wave
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import PART, PROPHET, align, cut_clean, envelope, norm, part_audio, quiet_near, sim, whisper_words
+from common import PART, PROPHET, raw_path, align, cut_clean, envelope, norm, part_audio, quiet_near, sim, whisper_words
 from llm import CFG
 
 work = sys.argv[1]
@@ -53,7 +53,7 @@ def stumbles(words):
         if w["w"].rstrip().endswith(("،", ",")):
             b_ = _bare(w["w"])
             if c_ in PARTICLE or (len(c_) <= 3 and c_[:2] in ("يت", "تت", "نت")): drop.add(i); continue      # حرف عند وقفة («ما،» «في،») أو بداية فعل مقطوعة («يتا،»)
-            if len(b_) >= 2 and any(_bare(words[j]["w"]) != b_ and _bare(words[j]["w"]).startswith(b_) for j in range(i + 1, min(n, i + 8))): drop.add(i); continue
+            if len(b_) >= 4 and any(_bare(words[j]["w"]) != b_ and _bare(words[j]["w"]).startswith(b_) for j in range(i + 1, min(n, i + 8))): drop.add(i); continue      # «المقا، … المقال» (ماشي «به، … بصره»)
             if any(_bare(words[j]["w"]) == b_ and _cl(words[j]["w"]) != c_ for j in range(i + 1, min(n, i + 5))): drop.add(i); continue
     j = 0                                                       # رابط في أول المقطع («بل»، «و»، «يعني») يبان مقطوع من جملة قبلو: يتحذف إذا الجملة تقوم بلاه
     while j < n - 3 and (j in drop or _cl(words[j]["w"]) in OPENERS):
@@ -61,7 +61,7 @@ def stumbles(words):
         j += 1
     kept = [i for i in range(n) if i not in drop]
     for a_, b_ in zip(kept, kept[1:]):
-        if _cl(words[a_]["w"]) == _cl(words[b_]["w"]): drop.add(a_)
+        if _cl(words[a_]["w"]) == _cl(words[b_]["w"]) and not words[a_]["w"].rstrip().endswith(("؟", "?", ".", "!", ":")): drop.add(a_)      # «ما ما» (ماشي «من هو الولي؟ الولي هو»)
     return sorted(drop)
 
 
@@ -102,12 +102,12 @@ for n, c0 in enumerate(CH["sentences"]):
         mp3 = part_audio(L["contentId"], part, work)
         w0 = max(0, s0 - (part - 1) * PART - 1500); w1 = s1 - (part - 1) * PART + 1500
         win = os.path.join(work, "sent", f"w{n}.wav"); cut_clean(mp3, w0, w1, win)
-        asr = whisper_words(win)
+        asr = whisper_words(raw_path(win) if os.path.exists(raw_path(win)) else win)      # التوقيت من الصوت الخام، والصوت النهائي منظّف
         text = " ".join(segs[i]["text"] for i in ids).split()
         aligned, nm = align(text, asr)
         if nm < .6 * len(text):        # Whisper يطلع أحيانًا فارغ أو مخربط على نافذة (ماشي التوقيت): نعاودو بإعدادات أثبت قبل ما نرميو
             print(f"  Whisper سمع {nm}/{len(text)}: نعاودو بإعدادات أثبت", flush=True)
-            asr2 = whisper_words(win, alt=True); al2, nm2 = align(text, asr2)
+            asr2 = whisper_words(raw_path(win) if os.path.exists(raw_path(win)) else win, alt=True); al2, nm2 = align(text, asr2)
             if nm2 > nm: asr, aligned, nm = asr2, al2, nm2; print(f"  المحاولة الثانية: {nm2}/{len(text)}", flush=True)
         if not aligned: print("لا توقيت، تُرمى:", " ".join(c["words"])[:50]); continue
         a, b = find_span(aligned, c["words"])

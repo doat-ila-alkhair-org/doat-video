@@ -1,6 +1,6 @@
 """أدوات مشتركة لغرف «فيديو المعنى»: قراءة الموقع (العامة فقط)، صوت الدرس، Whisper، المحاذاة، أهدأ لحظة.
 لا مفاتيح هنا. كل ما يُقرأ هو ما يراه أي زائر للموقع."""
-import json, os, re, subprocess, urllib.request
+import shutil, json, os, re, subprocess, urllib.request
 import numpy as np
 
 SITE = os.environ.get("DOAT_SITE", "https://doat-ila-alkhair.pages.dev").rstrip("/")
@@ -53,11 +53,15 @@ def part_audio(cid, part, work):
     return mp3
 
 
+def raw_path(out_wav): return out_wav[:-4] + "_raw.wav" if out_wav.endswith(".wav") else out_wav + "_raw.wav"
+
+
 def cut_clean(mp3, s_ms, e_ms, out_wav):
     """يقص نافذة ويمرّرها على DeepFilterNet (تنظيف خفيف، اختيار سامي 15 ديسمبر) إن وُجد."""
     raw = out_wav + ".raw.wav"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{s_ms/1000:.3f}", "-t", f"{(e_ms-s_ms)/1000:.3f}", "-i", mp3,
                     "-ac", "1", "-ar", "48000", raw], check=True)
+    shutil.copyfile(raw, raw_path(out_wav))          # نسخة بلا تنظيف: Whisper يسمعها أحسن (التنظيف خلاه يطلع 14/84 على مقطع)
     df = os.environ.get("DOAT_DEEP_FILTER", "")
     try:
         if not df: raise RuntimeError("no deep-filter")
