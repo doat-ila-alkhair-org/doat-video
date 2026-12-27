@@ -273,7 +273,8 @@ def review(sb):
     return E
 
 
-calls, t0, best, errs, prev = 0, time.time(), None, None, ""; per_try = []; repairs = 0; passed_by_repair = False
+calls, t0, best, errs, prev = 0, time.time(), None, None, ""; per_try = []; repairs = 0; passed_by_repair = False; unshow = 0
+UNSHOWABLE = re.compile(r"beats carry their words|must read clearly from its plain picture|the picture shows the opposite")
 for k in range(TRIES):
     rep_mode = mechanical(errs) if errs is not None else False
     if rep_mode: repairs += 1
@@ -295,6 +296,9 @@ for k in range(TRIES):
         errs = review(res); per_try[-1] = len(errs)
         for e in errs[:6]: print("   - مراجعة:", e, flush=True)
         if best[1] is res: best = (len(errs), res)
+        if any(UNSHOWABLE.search(e) for e in errs): unshow += 1
+        if unshow >= 2:            # مرتين المراجعة تقول الموضوع نفسه ما يتصورش: ما نخسروش محاولات أخرى، نروحو لفائدة أخرى
+            print("الموضوع نفسه ما يتصورش (مرتين): نتركو هذي الفائدة", flush=True); break
     if not errs: passed_by_repair = rep_mode; break
 rep = {"calls": calls, "sec": round(time.time() - t0), "errors": errs, "per_try": per_try, "repairs": repairs, "passed_by_repair": passed_by_repair, "log": LOG[-8:]}
 if not best or best[0]:

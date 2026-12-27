@@ -22,7 +22,7 @@ sys.exit(0 if float(d["score"]) >= 6 and (ms is None or ms >= .6) else 1)
 PY
 }
 PT=0; OK_STILLS=""
-while :; do                                                      # حتى مقطعين (فائدتين)، ولكل واحد حتى 3 سيناريوهات
+while :; do                                                      # حتى 3 فوائد، ولكل وحدة حتى 3 سيناريوهات
   PT=$((PT+1)); OKL=""
   for CID in $CANDS; do                                          # درس ما يصلحش (صوت ناقص، لا فائدة): نجرب اللي بعده
     echo "الدرس: $CID"
@@ -56,7 +56,7 @@ while :; do                                                      # حتى مقط
     export SB_FIX="$(python3 rooms/motion/clean_notes.py "$OUT/silent_check_stills.json")"     # ملاحظات الفاحص بلا أي طلب لرسم شخص تاريخي أو ديني
     export SB_PREV="$(cat "$WORK/storyboard.json")"; cp "$WORK/storyboard.json" "$WORK/storyboard_rejected_${PT}_${SBT}.json"; rm -f "$WORK/storyboard.json"
   done
-  if [ -n "$OK_STILLS" ] || [ -n "$SEEDED" ] || [ $PT -ge 2 ] || [ "$IID" != "auto" ]; then break; fi
+  if [ -n "$OK_STILLS" ] || [ -n "$SEEDED" ] || [ $PT -ge 3 ] || [ "$IID" != "auto" ]; then break; fi      # حتى 3 فوائد من نفس الدرس
   BID=$(python3 -c "import json;print(json.load(open('$WORK/choice.json')).get('benefitId') or '')")
   echo "نجرب فائدة أخرى من نفس الدرس (تركنا $BID)"; export CHOOSE_AVOID="${CHOOSE_AVOID:-},$BID"
   rm -f "$WORK/choice.json" "$WORK/story.json" "$WORK/storyboard.json"; CANDS="$CID"

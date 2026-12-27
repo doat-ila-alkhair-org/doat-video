@@ -15,6 +15,21 @@ STORY_SYS = """أنت مخرج فيديو دعوي قصير (30 إلى 45 ثان
 أعد JSON فقط."""
 
 
+# ── فلتر الفوائد (بلا نموذج): ما يتحوّلش لقصة تُرى ──
+def _words(*stems): return re.compile(r"(?:^|\s)(?:و|ف|ب|ل|ك)?(?:ال)?(?:" + "|".join(stems) + r")")      # كلمة كاملة (بسوابقها)، ماشي وسط كلمة
+GRAMMAR = _words("دلاله", "حرف", "اعراب", "نحو", "صرف", "اشتقاق", "لغه", "لغوي", "بلاغه", "تعقيب", "صيغه", "ضمير", "لفظ")
+UNSEEN = _words("جنه", "نار", "جهنم", "برزخ", "قبر", "اخره", "قيامه", "رويه الله", "وجه الله", "ملايكه", "عرش", "كرسي", "صراط", "ميزان يوم", "حساب", "حوض", "جن ", "غيب", "صفات", "اسماء والصفات", "حور", "نعيم")
+STRONG = _words("يجب", "ينبغي", "احرص", "عليك", "عليكم", "اعمل", "احذر", "اجتنب", "علي المسلم", "على المسلم", "لازم", "فلنحرص")
+DEED = _words("اداء", "محافظه", "بر", "صله", "صدقه", "توبه", "صلاه", "صيام", "ذكر", "قراءه", "تعلم", "ترك", "حفظ", "تربيه", "فرايض", "نوافل",
+              "تقرب", "طاعه", "دعاء", "استغفار", "اخلاق", "صبر", "شكر", "تواضع", "صدق", "امانه", "جار", "والدين", "اولاد", "ابناء", "زوج", "معاصي", "قدوه", "عمل")
+def benefit_ok(text):
+    """يرجع (True, "") إذا الفائدة تصلح لقصة تُرى، أو (False, السبب): مسألة لغوية أو نحوية، أو غيب بلا عمل لليوم."""
+    t = " " + norm_text(text or "") + " "
+    if GRAMMAR.search(t): return False, "مسألة لغوية أو نحوية"
+    if UNSEEN.search(t) and not (STRONG.search(t) or DEED.search(t)): return False, "غيب بلا عمل لليوم"
+    return True, ""
+
+
 def choose(work, L, sys_prompt, avoid=(), prefer_not=None):
     """avoid: فوائد استُعملت من قبل (لا نعيدها). prefer_not: نمط فوائد نتركها إن وُجد غيرها (قصص النبي ﷺ والصحابة: لا تُرسم)."""
     segs = L["segments"]; cpath = os.path.join(work, "choice.json")
@@ -22,6 +37,14 @@ def choose(work, L, sys_prompt, avoid=(), prefer_not=None):
     timed = [b for b in L["benefits"] if b.get("s") is not None and b.get("e") is not None and b["id"] not in avoid]
     if L["itemId"] != "auto": timed = [b for b in timed if b["id"] == L["itemId"]] or timed
     elif prefer_not is not None: timed = [b for b in timed if not prefer_not.search(norm_text(b.get("text", "")))] or timed
+    if L["itemId"] == "auto":       # فلتر بلا نموذج قبل ما نسقسيو Gemini، والفوائد اللي فيها عمل لليوم في الأول
+        kept = []
+        for b in timed:
+            ok_, why_ = benefit_ok(b.get("text", ""))
+            if ok_: kept.append(b)
+            else: print(f"  فائدة متروكة ({why_}): {b.get('text', '')[:80]}", flush=True)
+        if not kept: sys.exit("لا فائدة تصلح لقصة تُرى في هذا الدرس (بعد الفلتر)")
+        timed = sorted(kept, key=lambda b: 0 if (DEED.search(" " + norm_text(b.get("text", "")) + " ") or STRONG.search(" " + norm_text(b.get("text", "")) + " ")) else 1)
     cands = []
     for b in timed[:40]:
         ids = [s["i"] for s in segs if s["e"] > b["s"] - 15000 and s["s"] < b["e"] + 15000]
