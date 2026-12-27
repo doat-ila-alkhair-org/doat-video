@@ -54,11 +54,12 @@ def parse(g):
 
 
 n = len(S)
-for k in range(8):                     # منحنى الانزياح على طول الدرس
+for k in range(0 if os.environ.get("NO_PROBES") else 8):                     # منحنى الانزياح على طول الدرس
     i = min(n - 2, int((k + .5) * n / 8)); R["probes"].append(offset_of([i, i + 1], pad=60000)); print("probe", R["probes"][-1]["ids"], R["probes"][-1]["offset_ms_median"], flush=True)
 for g in sys.argv[3:]:
     for part in ([parse(g)] if "-" in g else [[x] for x in parse(g)]):
         o = offset_of(part); r0 = narrow_heard(part); sh = o["offset_ms_median"] or 0
         r1 = narrow_heard(part, sh) if abs(sh) > 700 else r0
-        R["groups"].append({"wide": o, "as_script": r0, "shifted": r1}); print("group", part[0], part[-1], "offset", sh, "heard", r0["heard"], "/", r0["of"], "→ shifted", r1["heard"], flush=True)
+        R["groups"].append({"wide": o, "as_script": r0, "shifted": r1}); print("group", part[0], part[-1], "offset", sh, "matched in wide window", o["matched_wide"], "/", o["words"], "| heard as script", r0["heard"], "/", r0["of"], "→ shifted", r1["heard"], flush=True)
+        print("   site:", o["site_text_sample"][:200], flush=True); print("   asr :", o["asr_text_sample"][:300], flush=True)
 json.dump(R, open(os.path.join(out, "timing.json"), "w"), ensure_ascii=False, indent=1)

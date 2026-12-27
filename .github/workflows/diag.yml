@@ -32,10 +32,10 @@ jobs:
         run: |
           export PYTHONUNBUFFERED=1; mkdir -p out work
           CID=$(python3 -c "import json;print(json.load(open('samples/diag.json'))['contentId'])")
-          GROUPS=$(python3 -c "import json;print(' '.join(json.load(open('samples/diag.json'))['groups']))")
+          GRPS=$(python3 -c "import json;print(' '.join(json.load(open('samples/diag.json'))['groups']))")
           python3 rooms/listen.py "$CID" auto work 2>&1 | tee -a out/log.txt
-          python3 rooms/diag_benefits.py out 10 2>&1 | tee -a out/log.txt || true
-          python3 rooms/diag_timing.py work out $GROUPS 2>&1 | tee -a out/log.txt || true
+          [ -n "$(python3 -c "import json;print(json.load(open('samples/diag.json')).get('benefits',1) or '')")" ] && python3 rooms/diag_benefits.py out 10 2>&1 | tee -a out/log.txt || true
+          NO_PROBES=1 python3 rooms/diag_timing.py work out $GRPS 2>&1 | tee -a out/log.txt || true
           rm -f out/*.wav out/*.raw.wav; rm -rf out/*.df
       - name: تشفير النتيجة ووضعها في diag-out
         if: always()
