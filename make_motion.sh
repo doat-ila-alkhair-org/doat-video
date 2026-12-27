@@ -27,8 +27,14 @@ while :; do                                                      # حتى 3 فو
   for CID in $CANDS; do                                          # درس ما يصلحش (صوت ناقص، لا فائدة): نجرب اللي بعده
     echo "الدرس: $CID"
     python3 rooms/listen.py "$CID" "$IID" "$WORK" || continue; lap listen
-    [ -f "$WORK/choice.json" ] || python3 rooms/motion/storyboard.py "$WORK" choose || { rm -f "$WORK/choice.json"; continue; }; lap choose
-    if python3 rooms/script.py "$WORK"; then OKL=1; lap timing; break; fi   # توقيت كل كلمة من choice.json
+    for TB in 1 2 3; do                                          # الصوت ما وافقش التفريغ: نجربو فائدة أخرى من نفس الدرس (حتى 3)
+      [ -f "$WORK/choice.json" ] || python3 rooms/motion/storyboard.py "$WORK" choose || { rm -f "$WORK/choice.json"; break; }; lap choose
+      if python3 rooms/script.py "$WORK"; then OKL=1; lap timing; break; fi   # توقيت كل كلمة من choice.json
+      [ "$IID" != "auto" ] && break
+      BID=$(python3 -c "import json;print(json.load(open('$WORK/choice.json')).get('benefitId') or '')" 2>/dev/null || true)
+      echo "الصوت ما وافقش: نجرب فائدة أخرى (تركنا $BID)"; export CHOOSE_AVOID="${CHOOSE_AVOID:-},$BID"; rm -f "$WORK/choice.json" "$WORK/story.json"
+    done
+    [ -n "$OKL" ] && break
     [ "$CANDS" = "$CID" ] && break; rm -f "$WORK/choice.json"
   done
   [ -n "$OKL" ] || { lap no_lesson; echo "لا درس صالح: لا فيديو"; exit 3; }

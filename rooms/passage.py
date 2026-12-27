@@ -83,6 +83,7 @@ def choose(work, L, sys_prompt, avoid=(), prefer_not=None):
     rate = nw / max(1, span); est = len(words) / rate                      # كلمات في الثانية عند هذا الشيخ
     if est > 47:      # أطول من اللازم: نقص عند علامة وقف قرب 44 ثانية
         lim = int(44 * rate); cut = max([k for k in range(int(lim * .7), lim + 1) if re.search(r"[.!؟?،]$", words[k - 1])] or [lim]); words = words[:cut]
+    narrow = None
     if len(words) / rate < 25:     # قصير: نوسّعه بمقاطع كاملة متصلة من نفس الفائدة، بلا إعلانات
         NOISE = re.compile(r"الامر|موعدنا|الليله|اجتماع|المحاضره|اعلان|جزاه الله|بارك الله فيكم")
         lo = ben["s"] - 12000 if ben else segs[a]["s"] - 12000; hi = ben["e"] + 12000 if ben else segs[b]["e"] + 12000
@@ -92,13 +93,14 @@ def choose(work, L, sys_prompt, avoid=(), prefer_not=None):
             if nb is not None: b = nb
             elif na is not None: a = na
             else: break
+        narrow = {"segIds": ids, "words": words}                 # المقطع قبل التوسيع: السيناريو يرجعلو إذا الصوت ما وافقش الموسّع
         ids = list(range(a, b + 1)); words = " ".join(segs[i]["text"] for i in ids).split(); score = 1.
         print(f"وسّعنا المقطع إلى المقاطع {a}-{b}", flush=True)
     print(f"المدة المتوقعة: {round(len(words) / rate)} ث", flush=True)
     if len(words) / rate < 20: sys.exit(f"المقطع قصير ({round(len(words) / rate)} ث)")
     kind = str(res.get("kind", "explanation")).strip().split()[0] if res.get("kind") else "explanation"
     CH = {"provider": who, "title": meaning, "kind": kind, "action_today": str(res.get("action_today", "")).strip(), "sentences": [{"segIds": ids, "words": words, "match": round(score, 3), "role": "story",
-          "meaning": meaning, "metaphor": "", "prompt": "", "motion": "push_in", "sfx": "none", "shots": []}],
+          "meaning": meaning, "metaphor": "", "prompt": "", "motion": "push_in", "sfx": "none", "shots": [], **({"narrow": narrow} if narrow else {})}],
           "benefitId": res.get("benefit_id"), "log": LOG[-10:]}
     json.dump(CH, open(cpath, "w"), ensure_ascii=False, indent=1)
     print("الفائدة:", meaning, "|", len(words), "كلمة")
