@@ -27,6 +27,13 @@ jobs:
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg >/dev/null
           pip install -q --disable-pip-version-check numpy faster-whisper
+      - name: DeepFilterNet (كيما التشغيل الحقيقي)
+        continue-on-error: true
+        run: |
+          f="$RUNNER_TEMP/deep-filter"
+          curl -fsSL --retry 3 -o "$f" https://github.com/Rikorose/DeepFilterNet/releases/download/v0.5.6/deep-filter-0.5.6-x86_64-unknown-linux-musl
+          echo "70775e251eee44c0f2451a1e833326cf8bcbbe304d3e7cd12851e6fce72ef7da  $f" | sha256sum -c -
+          chmod +x "$f"; echo "DF=$f" >> "$GITHUB_ENV"
       - name: التشخيص
         continue-on-error: true
         run: |
@@ -35,7 +42,15 @@ jobs:
           GRPS=$(python3 -c "import json;print(' '.join(json.load(open('samples/diag.json'))['groups']))")
           python3 rooms/listen.py "$CID" auto work 2>&1 | tee -a out/log.txt
           [ -n "$(python3 -c "import json;print(json.load(open('samples/diag.json')).get('benefits',1) or '')")" ] && python3 rooms/diag_benefits.py out 10 2>&1 | tee -a out/log.txt || true
-          NO_PROBES=1 python3 rooms/diag_timing.py work out $GRPS 2>&1 | tee -a out/log.txt || true
+          [ -n "$GRPS" ] && NO_PROBES=1 python3 rooms/diag_timing.py work out $GRPS 2>&1 | tee -a out/log.txt || true
+          if [ -f samples/diag_choice.json ]; then             # نفس مسار السيناريو الحقيقي على نفس الاختيار: بـ DeepFilterNet وبلاه
+            for MODE in df plain; do
+              rm -rf work/sent work/story.json work/voice.wav; cp samples/diag_choice.json work/choice.json
+              if [ "$MODE" = df ]; then export DOAT_DEEP_FILTER="$DF"; else unset DOAT_DEEP_FILTER; fi
+              echo "=== script.py ($MODE) ===" | tee -a out/log.txt
+              python3 rooms/script.py work 2>&1 | tee -a out/log.txt || true
+            done
+          fi
           rm -f out/*.wav out/*.raw.wav; rm -rf out/*.df
       - name: تشفير النتيجة ووضعها في diag-out
         if: always()

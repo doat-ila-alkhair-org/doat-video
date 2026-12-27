@@ -77,13 +77,18 @@ def pcm16k(wav):
 
 
 _MODEL = None
-def whisper_words(wav):
+def whisper_words(wav, alt=False):
+    """alt: محاولة ثانية أبطأ وأثبت (beam 5، تصفية الصمت، حرارة متدرجة) كي الأولى تطلع فارغة أو مخربطة على نافذة."""
     global _MODEL
     from faster_whisper import WhisperModel
     if _MODEL is None:
         _MODEL = WhisperModel(os.environ.get("ASR_MODEL", "medium"), device="cpu", compute_type="int8")
-    segs, _ = _MODEL.transcribe(pcm16k(wav), language="ar", vad_filter=False, beam_size=1,
-                                condition_on_previous_text=False, word_timestamps=True)
+    if alt:
+        segs, _ = _MODEL.transcribe(pcm16k(wav), language="ar", vad_filter=True, beam_size=5, temperature=[0.0, 0.2, 0.4],
+                                    condition_on_previous_text=False, word_timestamps=True)
+    else:
+        segs, _ = _MODEL.transcribe(pcm16k(wav), language="ar", vad_filter=False, beam_size=1,
+                                    condition_on_previous_text=False, word_timestamps=True)
     return [{"t": int(w.start * 1000), "e": int(w.end * 1000), "w": w.word.strip()} for s in segs for w in (s.words or []) if w.word.strip()]
 
 

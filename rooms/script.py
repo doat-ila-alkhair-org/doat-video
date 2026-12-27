@@ -104,7 +104,11 @@ for n, c0 in enumerate(CH["sentences"]):
         win = os.path.join(work, "sent", f"w{n}.wav"); cut_clean(mp3, w0, w1, win)
         asr = whisper_words(win)
         text = " ".join(segs[i]["text"] for i in ids).split()
-        aligned, _ = align(text, asr)
+        aligned, nm = align(text, asr)
+        if nm < .6 * len(text):        # Whisper يطلع أحيانًا فارغ أو مخربط على نافذة (ماشي التوقيت): نعاودو بإعدادات أثبت قبل ما نرميو
+            print(f"  Whisper سمع {nm}/{len(text)}: نعاودو بإعدادات أثبت", flush=True)
+            asr2 = whisper_words(win, alt=True); al2, nm2 = align(text, asr2)
+            if nm2 > nm: asr, aligned, nm = asr2, al2, nm2; print(f"  المحاولة الثانية: {nm2}/{len(text)}", flush=True)
         if not aligned: print("لا توقيت، تُرمى:", " ".join(c["words"])[:50]); continue
         a, b = find_span(aligned, c["words"])
         span = aligned[a:b + 1]
