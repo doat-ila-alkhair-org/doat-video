@@ -1,0 +1,11 @@
+{
+ "run": "52261553383",
+ "text": "gemini:gemini-3.5-flash-lite",
+ "images": [],
+ "review_ok": null,
+ "geminiKey": true,
+ "hfToken": false,
+ "providerLog": [
+  "gemini gemini-3.5-flash-lite: RuntimeError HTTP 503: b'{\\n  \"error\": {\\n    \"code\": 503,\\n    \"message\": \"This model is currently experiencing high demand. Spik"
+ ]
+}
